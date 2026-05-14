@@ -1,0 +1,2173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>三星堆数字场景</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/libs/fflate.min.js"></script>
+
+<script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/loaders/FBXLoader.js"></script>
+
+<script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/controls/OrbitControls.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        bronze: {
+                            50: '#fdf8e8',
+                            100: '#f5e6c3',
+                            200: '#e8c98a',
+                            300: '#d4a857',
+                            400: '#c18a2e',
+                            500: '#a67024',
+                            600: '#8b5a1b',
+                            700: '#6d4515',
+                            800: '#4f3210',
+                            900: '#2d1c09'
+                        },
+                        jade: {
+                            50: '#e8fdf5',
+                            100: '#c3f5e3',
+                            200: '#8ae8ca',
+                            300: '#57d4ab',
+                            400: '#2ec18e',
+                            500: '#24a676',
+                            600: '#1b8b5f',
+                            700: '#156d4a',
+                            800: '#104f35',
+                            900: '#092d1f'
+                        },
+                        gold: {
+                            50: '#fdfae8',
+                            100: '#f5f0c3',
+                            200: '#e8e08a',
+                            300: '#d4c857',
+                            400: '#c1b42e',
+                            500: '#a69a24',
+                            600: '#8b801b',
+                            700: '#6d6415',
+                            800: '#4f4a10',
+                            900: '#2d2909'
+                        }
+                    },
+                    fontFamily: {
+                        display: ['Noto Serif SC', 'serif'],
+                        body: ['Noto Sans SC', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * { font-family: 'Noto Sans SC', sans-serif; }
+        h1, h2, h3, .title-font { font-family: 'Noto Serif SC', serif; }
+        
+        .page { display: none; }
+        .page.active { display: block; }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .glass-dark {
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .artifact-card {
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .artifact-card:hover {
+            transform: translateY(-10px) scale(1.02);
+            box-shadow: 0 25px 50px -12px rgba(166, 112, 36, 0.4);
+        }
+        
+        .timeline-item {
+            opacity: 0;
+            transform: translateX(-50px);
+            transition: all 0.6s ease-out;
+        }
+        
+        .timeline-item.visible {
+            opacity: 1;
+            transform: translateX(0);
+        }
+        
+        .line-art {
+            stroke-dasharray: 1000;
+            stroke-dashoffset: 1000;
+            animation: draw 3s ease forwards;
+        }
+        
+        @keyframes draw {
+            to { stroke-dashoffset: 0; }
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-20px); }
+        }
+        
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 20px rgba(212, 168, 87, 0.3); }
+            50% { box-shadow: 0 0 40px rgba(212, 168, 87, 0.6); }
+        }
+        
+        .float-animation {
+            animation: float 6s ease-in-out infinite;
+        }
+        
+        .glow-animation {
+            animation: pulse-glow 3s ease-in-out infinite;
+        }
+        
+        .nav-item {
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .nav-item::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            width: 0;
+            height: 2px;
+            background: linear-gradient(90deg, #d4a857, #c18a2e);
+            transition: all 0.3s ease;
+            transform: translateX(-50%);
+        }
+        
+        .nav-item:hover::after,
+        .nav-item.active::after {
+            width: 100%;
+        }
+        
+        .tooltip {
+            visibility: hidden;
+            opacity: 0;
+            transition: all 0.3s ease;
+            transform: translateY(10px);
+        }
+        
+        .artifact-card:hover .tooltip {
+            visibility: visible;
+            opacity: 1;
+            transform: translateY(0);
+        }
+        
+        .pattern-bg {
+            background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23d4a857' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+        }
+        
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .editor-canvas {
+            background: linear-gradient(45deg, #1a1a2e 25%, transparent 25%),
+                        linear-gradient(-45deg, #1a1a2e 25%, transparent 25%),
+                        linear-gradient(45deg, transparent 75%, #1a1a2e 75%),
+                        linear-gradient(-45deg, transparent 75%, #1a1a2e 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+            background-color: #0f0f1a;
+        }
+        
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: linear-gradient(90deg, #d4a857, #8b5a1b);
+            border-radius: 10px;
+            height: 6px;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            background: #d4a857;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(212, 168, 87, 0.5);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-bronze-900 via-bronze-800 to-jade-900 min-h-screen text-white pattern-bg">
+    
+    <!-- 顶部导航栏 -->
+    <nav class="fixed top-0 left-0 right-0 z-50 glass-dark">
+        <div class="max-w-7xl mx-auto px-4 py-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-bronze-400 to-gold-500 flex items-center justify-center glow-animation">
+                        <svg class="w-8 h-8 text-bronze-900" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 2L2 7v10l10 5 10-5V7L12 2zm0 2.5L19 8l-7 3.5L5 8l7-3.5zM4 9.5l7 3.5v6.5l-7-3.5V9.5zm16 0v6.5l-7 3.5v-6.5l7-3.5z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold title-font bg-gradient-to-r from-bronze-300 to-gold-400 bg-clip-text text-transparent">三星堆数字场景</h1>
+                        <p class="text-xs text-bronze-400">Digital Scene of Sanxingdui</p>
+                    </div>
+                </div>
+                
+                <div class="hidden md:flex items-center space-x-1">
+                    <button onclick="showPage('home')" class="nav-item active px-4 py-2 text-sm hover:text-bronze-300 transition-colors" data-page="home">首页</button>
+                    <button onclick="showPage('artifacts')" class="nav-item px-4 py-2 text-sm hover:text-bronze-300 transition-colors" data-page="artifacts">文物博览</button>
+                    <button onclick="showPage('editor')" class="nav-item px-4 py-2 text-sm hover:text-bronze-300 transition-colors" data-page="editor">场景编辑</button>
+                    <button onclick="showPage('gallery')" class="nav-item px-4 py-2 text-sm hover:text-bronze-300 transition-colors" data-page="gallery">虚拟展厅</button>
+                    <button onclick="showPage('archaeology')" class="nav-item px-4 py-2 text-sm hover:text-bronze-300 transition-colors" data-page="archaeology">考古发现</button>
+                    <button onclick="showPage('research')" class="nav-item px-4 py-2 text-sm hover:text-bronze-300 transition-colors" data-page="research">文化研究</button>
+                    
+                </div>
+                
+                <div class="flex items-center space-x-4">
+                    <div class="text-right hidden sm:block">
+                        <div id="currentDate" class="text-sm text-bronze-300"></div>
+                        <div id="currentTime" class="text-xs text-bronze-500"></div>
+                    </div>
+                    <button onclick="toggleMobileMenu()" class="md:hidden p-2 rounded-lg hover:bg-white/10 transition-colors">
+                        <i class="fas fa-bars text-xl"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 移动端菜单 -->
+        <div id="mobileMenu" class="hidden md:hidden glass-dark border-t border-white/10">
+            <div class="px-4 py-3 space-y-2">
+                <button onclick="showPage('home'); toggleMobileMenu()" class="block w-full text-left px-4 py-2 rounded-lg hover:bg-white/10 transition-colors">首页</button>
+                <button onclick="showPage('artifacts'); toggleMobileMenu()" class="block w-full text-left px-4 py-2 rounded-lg hover:bg-white/10 transition-colors">文物博览</button>
+                <button onclick="showPage('editor'); toggleMobileMenu()" class="block w-full text-left px-4 py-2 rounded-lg hover:bg-white/10 transition-colors">场景编辑</button>
+                <button onclick="showPage('gallery'); toggleMobileMenu()" class="block w-full text-left px-4 py-2 rounded-lg hover:bg-white/10 transition-colors">虚拟展厅</button>
+                <button onclick="showPage('archaeology'); toggleMobileMenu()" class="block w-full text-left px-4 py-2 rounded-lg hover:bg-white/10 transition-colors">考古发现</button>
+                <button onclick="showPage('research'); toggleMobileMenu()" class="block w-full text-left px-4 py-2 rounded-lg hover:bg-white/10 transition-colors">文化研究</button>
+                
+            </div>
+        </div>
+    </nav>
+
+    <main class="pt-20">
+        <!-- ==================== 页面1: 首页 ==================== -->
+        <section id="page-home" class="page active min-h-screen">
+            <div class="relative overflow-hidden">
+                <!-- 背景装饰 -->
+                <div class="absolute inset-0 overflow-hidden">
+                    <div class="absolute top-20 left-10 w-64 h-64 bg-bronze-500/20 rounded-full blur-3xl float-animation"></div>
+                    <div class="absolute bottom-20 right-10 w-96 h-96 bg-jade-500/20 rounded-full blur-3xl float-animation" style="animation-delay: -3s;"></div>
+                </div>
+                
+                <div class="max-w-7xl mx-auto px-4 py-16 relative z-10">
+                    <!-- Hero区域 -->
+                    <div class="text-center mb-16">
+                        <div class="inline-block mb-6">
+                            <span class="px-4 py-2 rounded-full glass text-bronze-300 text-sm">
+                                <i class="fas fa-landmark mr-2"></i>数字媒体技术专业毕业设计
+                            </span>
+                        </div>
+                        <h1 class="text-5xl md:text-7xl font-bold title-font mb-6 bg-gradient-to-r from-bronze-200 via-gold-400 to-bronze-300 bg-clip-text text-transparent">
+                            三星堆数字场景
+                        </h1>
+                        <p class="text-xl text-bronze-300 max-w-3xl mx-auto mb-8">
+                            探索古蜀文明的神秘世界，通过数字技术重现三千年前的辉煌
+                        </p>
+                        <div class="flex flex-wrap justify-center gap-4">
+                            <button onclick="showPage('artifacts')" class="px-8 py-4 bg-gradient-to-r from-bronze-500 to-gold-500 rounded-2xl font-semibold hover:shadow-lg hover:shadow-bronze-500/30 transition-all transform hover:scale-105">
+                                <i class="fas fa-mask mr-2"></i>探索文物
+                            </button>
+                            <button onclick="showPage('editor')" class="px-8 py-4 glass rounded-2xl font-semibold hover:bg-white/20 transition-all">
+                                <i class="fas fa-edit mr-2"></i>场景编辑
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- 统计数据 -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-16">
+                        <div class="glass rounded-2xl p-6 text-center hover:bg-white/20 transition-all cursor-pointer" onclick="showPage('artifacts')">
+                            <div class="text-4xl font-bold text-bronze-300 mb-2">500+</div>
+                            <div class="text-sm text-bronze-400">出土文物</div>
+                        </div>
+                        <div class="glass rounded-2xl p-6 text-center hover:bg-white/20 transition-all cursor-pointer" onclick="showPage('archaeology')">
+                            <div class="text-4xl font-bold text-jade-300 mb-2">3000</div>
+                            <div class="text-sm text-jade-400">历史年份</div>
+                        </div>
+                        <div class="glass rounded-2xl p-6 text-center hover:bg-white/20 transition-all cursor-pointer" onclick="showPage('gallery')">
+                            <div class="text-4xl font-bold text-gold-300 mb-2">8</div>
+                            <div class="text-sm text-gold-400">祭祀坑</div>
+                        </div>
+                        <div class="glass rounded-2xl p-6 text-center hover:bg-white/20 transition-all cursor-pointer" onclick="showPage('research')">
+                            <div class="text-4xl font-bold text-bronze-200 mb-2">12km²</div>
+                            <div class="text-sm text-bronze-300">遗址面积</div>
+                        </div>
+                    </div>
+                    
+                    <!-- 特色文物展示 -->
+                    <h2 class="text-3xl font-bold title-font text-center mb-8 text-bronze-200">精选文物</h2>
+                   <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
+                        <div class="artifact-card glass rounded-3xl overflow-hidden cursor-pointer relative group" onclick="showArtifactDetail('bronze-man')">
+                            <div class="aspect-square bg-gradient-to-br from-bronze-800 to-bronze-900 flex items-center justify-center p-4">
+                               <div id="home-model-bronze-man" class="w-full h-full relative" style="min-height: 250px;"></div>
+                            </div>
+                            <div class="p-6">
+                                <h3 class="text-xl font-bold mb-2">青铜大立人像</h3>
+                                <p class="text-bronze-400 text-sm">高262厘米，是世界上现存最高的青铜人像</p>
+                            </div>
+                            <div class="tooltip absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex flex-col justify-end p-6">
+                                <h3 class="text-xl font-bold text-bronze-300 mb-1">青铜大立人像</h3>
+                                <p class="text-bronze-400 text-sm mb-1">年代：商代晚期（约公元前1200年）</p>
+                                <p class="text-bronze-300 text-xs">1986年出土于二号祭祀坑，通高262厘米，重逾180公斤，是世界上现存最高的青铜人像。</p>
+                            </div>
+                        </div>
+                        
+                        <div class="artifact-card glass rounded-3xl overflow-hidden cursor-pointer relative group" onclick="showArtifactDetail('bronze-tree')">
+                            <div class="aspect-square bg-gradient-to-br from-jade-800 to-jade-900 flex items-center justify-center p-4">
+                                <div id="home-model-bronze-tree" class="w-full h-full relative"></div>
+                            </div>
+                            <div class="p-6">
+                                <h3 class="text-xl font-bold mb-2">青铜神树</h3>
+                                <p class="text-jade-400 text-sm">通高396厘米，九枝神树，造型奇特</p>
+                            </div>
+                            <div class="tooltip absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex flex-col justify-end p-6">
+                                <h3 class="text-xl font-bold text-jade-300 mb-1">青铜神树</h3>
+                                <p class="text-jade-400 text-sm mb-1">年代：商代晚期（约公元前1200年）</p>
+                                <p class="text-jade-300 text-xs">1986年出土，通高396厘米，是中国最大的青铜文物，象征着古蜀人的宇宙观念。</p>
+                            </div>
+                        </div>
+                        
+                        <div class="artifact-card glass rounded-3xl overflow-hidden cursor-pointer relative group" onclick="showArtifactDetail('gold-mask')">
+                            <div class="aspect-square bg-gradient-to-br from-gold-700 to-gold-900 flex items-center justify-center p-4">
+                                <div id="home-model-gold-mask" class="w-full h-full relative"></div>
+                            </div>
+                            <div class="p-6">
+                                <h3 class="text-xl font-bold mb-2">黄金面具</h3>
+                                <p class="text-gold-400 text-sm">残高28.5厘米，金箔厚度仅0.2毫米</p>
+                            </div>
+                            <div class="tooltip absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex flex-col justify-end p-6">
+                                <h3 class="text-xl font-bold text-gold-300 mb-1">黄金面具</h3>
+                                <p class="text-gold-400 text-sm mb-1">年代：商代晚期（约公元前1200年）</p>
+                                <p class="text-gold-300 text-xs">2021年出土于三号坑，是目前三星堆发现的最大黄金面具，展现了古蜀高超的金器工艺。</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 功能入口 -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div onclick="showPage('artifacts')" class="glass rounded-2xl p-6 hover:bg-white/20 transition-all cursor-pointer group">
+                            <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-bronze-400 to-bronze-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                                <i class="fas fa-scroll text-2xl text-white"></i>
+                            </div>
+                            <h3 class="font-bold mb-1">文物博览</h3>
+                            <p class="text-sm text-bronze-400">时间轴展示文物演进</p>
+                        </div>
+                        <div onclick="showPage('editor')" class="glass rounded-2xl p-6 hover:bg-white/20 transition-all cursor-pointer group">
+                            <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-jade-400 to-jade-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                                <i class="fas fa-cube text-2xl text-white"></i>
+                            </div>
+                            <h3 class="font-bold mb-1">场景编辑</h3>
+                            <p class="text-sm text-jade-400">创建数字场景</p>
+                        </div>
+                        <div onclick="showPage('gallery')" class="glass rounded-2xl p-6 hover:bg-white/20 transition-all cursor-pointer group">
+                            <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                                <i class="fas fa-vr-cardboard text-2xl text-white"></i>
+                            </div>
+                            <h3 class="font-bold mb-1">虚拟展厅</h3>
+                            <p class="text-sm text-gold-400">沉浸式观展体验</p>
+                        </div>
+                        <div onclick="showPage('experience')" class="glass rounded-2xl p-6 hover:bg-white/20 transition-all cursor-pointer group">
+                            <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-bronze-300 to-gold-500 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                                <i class="fas fa-hand-pointer text-2xl text-white"></i>
+                            </div>
+                            <h3 class="font-bold mb-1">互动体验</h3>
+                            <p class="text-sm text-bronze-300">AR/VR互动</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 页面2: 文物博览 ==================== -->
+        <section id="page-artifacts" class="page min-h-screen">
+            <div class="max-w-7xl mx-auto px-4 py-8">
+                <div class="flex items-center justify-between mb-8">
+                    <div>
+                        <h2 class="text-3xl font-bold title-font text-bronze-200">文物博览</h2>
+                        <p class="text-bronze-400 mt-1">时间轴可视化文物年代演进</p>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <select id="artifactFilter" onchange="filterArtifacts()" class="glass rounded-xl px-4 py-2 bg-transparent border-none outline-none cursor-pointer">
+                            <option value="all" class="bg-bronze-900">全部类型</option>
+                            <option value="bronze" class="bg-bronze-900">青铜器</option>
+                            <option value="gold" class="bg-bronze-900">金器</option>
+                            <option value="jade" class="bg-bronze-900">玉器</option>
+                            <option value="ivory" class="bg-bronze-900">象牙器</option>
+                        </select>
+                        <div class="glass rounded-xl px-4 py-2 flex items-center space-x-2">
+                            <i class="fas fa-search text-bronze-400"></i>
+                            <input type="text" id="artifactSearch" onkeyup="searchArtifacts()" placeholder="搜索文物..." class="bg-transparent border-none outline-none w-32">
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 时间轴 -->
+                <div class="relative mb-12">
+                    <div class="absolute left-1/2 transform -translate-x-1/2 w-1 h-full bg-gradient-to-b from-bronze-500 via-jade-500 to-gold-500 rounded-full"></div>
+                    
+                    <div id="timelineContainer" class="space-y-8">
+                        <!-- 时间轴项目将通过JS动态生成 -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 页面3: 文物详情 ==================== -->
+        <section id="page-artifact-detail" class="page min-h-screen">
+            <div class="max-w-7xl mx-auto px-4 py-8">
+                <button onclick="showPage('artifacts')" class="glass rounded-xl px-4 py-2 mb-6 hover:bg-white/20 transition-all">
+                    <i class="fas fa-arrow-left mr-2"></i>返回文物列表
+                </button>
+                
+                <div id="artifactDetailContent" class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- 详情内容将通过JS动态生成 -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 页面4: 场景编辑器 ==================== -->
+        <section id="page-editor" class="page min-h-screen">
+            <div class="h-[calc(100vh-5rem)] flex">
+                <!-- 左侧工具栏 -->
+                <div class="w-20 glass-dark flex flex-col items-center py-4 space-y-4">
+                    <button onclick="setEditorTool('select')" class="editor-tool active w-12 h-12 rounded-xl glass flex items-center justify-center hover:bg-white/20 transition-all" title="选择">
+                        <i class="fas fa-mouse-pointer"></i>
+                    </button>
+                    <button onclick="setEditorTool('move')" class="editor-tool w-12 h-12 rounded-xl glass flex items-center justify-center hover:bg-white/20 transition-all" title="移动">
+                        <i class="fas fa-arrows-alt"></i>
+                    </button>
+                    <button onclick="setEditorTool('rotate')" class="editor-tool w-12 h-12 rounded-xl glass flex items-center justify-center hover:bg-white/20 transition-all" title="旋转">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                    <button onclick="setEditorTool('scale')" class="editor-tool w-12 h-12 rounded-xl glass flex items-center justify-center hover:bg-white/20 transition-all" title="缩放">
+                        <i class="fas fa-expand-arrows-alt"></i>
+                    </button>
+                    <div class="w-8 h-px bg-white/20"></div>
+                    <button onclick="setEditorTool('light')" class="editor-tool w-12 h-12 rounded-xl glass flex items-center justify-center hover:bg-white/20 transition-all" title="灯光">
+                        <i class="fas fa-lightbulb"></i>
+                    </button>
+                    <button onclick="setEditorTool('camera')" class="editor-tool w-12 h-12 rounded-xl glass flex items-center justify-center hover:bg-white/20 transition-all" title="相机">
+                        <i class="fas fa-camera"></i>
+                    </button>
+                    <div class="flex-1"></div>
+                    <button onclick="resetEditor()" class="w-12 h-12 rounded-xl glass flex items-center justify-center hover:bg-white/20 transition-all text-red-400" title="重置">
+                        <i class="fas fa-undo"></i>
+                    </button>
+                    <button onclick="saveScene()" class="w-12 h-12 rounded-xl bg-gradient-to-r from-bronze-500 to-gold-500 flex items-center justify-center hover:shadow-lg transition-all" title="保存">
+                        <i class="fas fa-save"></i>
+                    </button>
+                </div>
+                
+                <!-- 中间画布 -->
+                <div class="flex-1 relative">
+                    <div id="editorCanvas" class="editor-canvas w-full h-full relative overflow-hidden">
+                        <!-- 3D场景模拟 -->
+                        <div id="sceneContainer" class="absolute inset-0">
+                            <!-- 网格地面 -->
+                            <svg class="absolute inset-0 w-full h-full opacity-30">
+                                <defs>
+                                    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                                        <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#d4a857" stroke-width="0.5"/>
+                                    </pattern>
+                                </defs>
+                                <rect width="100%" height="100%" fill="url(#grid)"/>
+                            </svg>
+                            
+                            <!-- 场景中的文物 -->
+                            <div id="sceneObjects" class="absolute inset-0">
+                                <!-- 动态添加的文物对象 -->
+                            </div>
+                        </div>
+                        
+                        <!-- 坐标轴 -->
+                        <div class="absolute bottom-4 left-4 glass rounded-lg p-2">
+                            <svg width="60" height="60" viewBox="0 0 60 60">
+                                <line x1="30" y1="30" x2="55" y2="30" stroke="#ff6b6b" stroke-width="2"/>
+                                <text x="50" y="25" fill="#ff6b6b" font-size="10">X</text>
+                                <line x1="30" y1="30" x2="30" y2="5" stroke="#6bff6b" stroke-width="2"/>
+                                <text x="25" y="10" fill="#6bff6b" font-size="10">Y</text>
+                                <line x1="30" y1="30" x2="15" y2="45" stroke="#6b6bff" stroke-width="2"/>
+                                <text x="10" y="50" fill="#6b6bff" font-size="10">Z</text>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 右侧属性面板 -->
+                <div class="w-80 glass-dark overflow-y-auto scrollbar-hide">
+                    <div class="p-4">
+                        <h3 class="text-lg font-bold mb-4 flex items-center">
+                            <i class="fas fa-cube mr-2 text-bronze-400"></i>场景对象
+                        </h3>
+                        
+                        <!-- 添加对象 -->
+                        
+                           <div class="mb-6">
+                            <p class="text-sm text-bronze-400 mb-2">添加文物到场景</p>
+                            <div class="grid grid-cols-4 gap-2">
+                                <button onclick="addObjectToScene('jade-zhang')" class="aspect-square glass rounded-xl flex flex-col items-center justify-center hover:bg-white/20 transition-all p-1">
+                                    <i class="fas fa-gem text-xl text-jade-400 mb-1"></i>
+                                    <span class="text-[10px]">玉璋</span>
+                                </button>
+                                <button onclick="addObjectToScene('bronze-man')" class="aspect-square glass rounded-xl flex flex-col items-center justify-center hover:bg-white/20 transition-all p-1">
+                                    <i class="fas fa-male text-xl text-bronze-400 mb-1"></i>
+                                    <span class="text-[10px]">大立人</span>
+                                </button>
+                                <button onclick="addObjectToScene('bronze-tree')" class="aspect-square glass rounded-xl flex flex-col items-center justify-center hover:bg-white/20 transition-all p-1">
+                                    <i class="fas fa-tree text-xl text-jade-500 mb-1"></i>
+                                    <span class="text-[10px]">神树</span>
+                                </button>
+                                <button onclick="addObjectToScene('gold-mask')" class="aspect-square glass rounded-xl flex flex-col items-center justify-center hover:bg-white/20 transition-all p-1">
+                                    <i class="fas fa-mask text-xl text-gold-400 mb-1"></i>
+                                    <span class="text-[10px]">金面具</span>
+                                </button>
+                                <button onclick="addObjectToScene('bronze-head')" class="aspect-square glass rounded-xl flex flex-col items-center justify-center hover:bg-white/20 transition-all p-1">
+                                    <i class="fas fa-user-astronaut text-xl text-bronze-300 mb-1"></i>
+                                    <span class="text-[10px]">兽首冠</span>
+                                </button>
+                                <button onclick="addObjectToScene('bronze-mask')" class="aspect-square glass rounded-xl flex flex-col items-center justify-center hover:bg-white/20 transition-all p-1">
+                                    <i class="fas fa-eye text-xl text-bronze-500 mb-1"></i>
+                                    <span class="text-[10px]">纵目面具</span>
+                                </button>
+                                <button onclick="addObjectToScene('bronze-bird')" class="aspect-square glass rounded-xl flex flex-col items-center justify-center hover:bg-white/20 transition-all p-1">
+                                    <i class="fas fa-dove text-xl text-bronze-200 mb-1"></i>
+                                    <span class="text-[10px]">神鸟</span>
+                                </button>
+                                <button onclick="addObjectToScene('human-bird')" class="aspect-square glass rounded-xl flex flex-col items-center justify-center hover:bg-white/20 transition-all p-1">
+                                    <i class="fas fa-crow text-xl text-bronze-400 mb-1"></i>
+                                    <span class="text-[10px]">人首鸟身</span>
+                                </button>
+                            </div>
+                        </div>
+                        <!-- 对象列表 -->
+                        <div class="mb-6">
+                            <p class="text-sm text-bronze-400 mb-2">场景对象列表</p>
+                            <div id="objectList" class="space-y-2 max-h-48 overflow-y-auto scrollbar-hide">
+                                <div class="text-center text-bronze-500 text-sm py-4">暂无对象</div>
+                            </div>
+                        </div>
+                        
+                        <!-- 变换属性 -->
+                        <div class="mb-6">
+                            <p class="text-sm text-bronze-400 mb-2">变换属性</p>
+                            <div class="space-y-3">
+                                <div>
+                                    <label class="text-xs text-bronze-300">位置 X</label>
+                                    <input type="range" id="posX" min="-500" max="500" value="0" class="w-full" oninput="updateSelectedObject()">
+                                    <span id="posXValue" class="text-xs text-bronze-400">0</span>
+                                </div>
+                                <div>
+                                    <label class="text-xs text-bronze-300">位置 Y</label>
+                                    <input type="range" id="posY" min="-500" max="500" value="0" class="w-full" oninput="updateSelectedObject()">
+                                    <span id="posYValue" class="text-xs text-bronze-400">0</span>
+                                </div>
+                                <div>
+                                    <label class="text-xs text-bronze-300">旋转</label>
+                                    <input type="range" id="rotation" min="0" max="360" value="0" class="w-full" oninput="updateSelectedObject()">
+                                    <span id="rotationValue" class="text-xs text-bronze-400">0°</span>
+                                </div>
+                                <div>
+                                    <label class="text-xs text-bronze-300">缩放</label>
+                                    <input type="range" id="scale" min="50" max="400" value="100" class="w-full" oninput="updateSelectedObject()">
+                                    <span id="scaleValue" class="text-xs text-bronze-400">100%</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 场景设置 -->
+                        <div>
+                            <p class="text-sm text-bronze-400 mb-2">场景设置</p>
+                            <div class="space-y-3">
+                                <div>
+                                    <label class="text-xs text-bronze-300">环境光强度</label>
+                                    <input type="range" id="ambientLight" min="0" max="100" value="50" class="w-full" oninput="updateSceneLighting()">
+                                </div>
+                                <div>
+                                    <label class="text-xs text-bronze-300">背景颜色</label>
+                                    <div class="flex space-x-2">
+                                        <button onclick="setBgColor('#0f0f1a')" class="w-8 h-8 rounded-lg bg-[#0f0f1a] border border-white/20"></button>
+                                        <button onclick="setBgColor('#1a1a2e')" class="w-8 h-8 rounded-lg bg-[#1a1a2e] border border-white/20"></button>
+                                        <button onclick="setBgColor('#2d1c09')" class="w-8 h-8 rounded-lg bg-[#2d1c09] border border-white/20"></button>
+                                        <button onclick="setBgColor('#092d1f')" class="w-8 h-8 rounded-lg bg-[#092d1f] border border-white/20"></button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 页面5: 虚拟展厅 ==================== -->
+        <section id="page-gallery" class="page min-h-screen">
+            <div class="max-w-7xl mx-auto px-4 py-8">
+                <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold title-font text-bronze-200">虚拟展厅</h2>
+                    <p class="text-bronze-400 mt-1">沉浸式观展体验</p>
+                </div>
+                
+                <!-- 展厅选择 -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                    <button onclick="selectGallery(1)" class="gallery-tab active glass rounded-2xl p-4 text-center hover:bg-white/20 transition-all">
+                        <i class="fas fa-landmark text-2xl text-bronze-400 mb-2"></i>
+                        <div class="font-bold">青铜器馆</div>
+                    </button>
+                    <button onclick="selectGallery(2)" class="gallery-tab glass rounded-2xl p-4 text-center hover:bg-white/20 transition-all">
+                        <i class="fas fa-gem text-2xl text-gold-400 mb-2"></i>
+                        <div class="font-bold">金器馆</div>
+                    </button>
+                    <button onclick="selectGallery(3)" class="gallery-tab glass rounded-2xl p-4 text-center hover:bg-white/20 transition-all">
+                        <i class="fas fa-ring text-2xl text-jade-400 mb-2"></i>
+                        <div class="font-bold">玉器馆</div>
+                    </button>
+                    <button onclick="selectGallery(4)" class="gallery-tab glass rounded-2xl p-4 text-center hover:bg-white/20 transition-all">
+                        <i class="fas fa-monument text-2xl text-bronze-300 mb-2"></i>
+                        <div class="font-bold">综合馆</div>
+                    </button>
+                </div>
+                
+                <!-- 展厅视图 -->
+               <div id="galleryView" class="glass rounded-3xl overflow-hidden min-h-[500px] relative mt-8">
+                    <div class="absolute inset-0 bg-gradient-to-br from-bronze-900/50 to-jade-900/50 -z-10"></div>
+                    <div class="absolute inset-0 p-6 overflow-y-auto scrollbar-hide">
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+                            
+                            <div class="artifact-card glass rounded-2xl flex flex-col items-center justify-center cursor-pointer p-4 hover:bg-white/10" onclick="showArtifactDetail('jade-zhang')">
+                                <div id="gallery-model-jade-zhang" class="w-full aspect-square mb-2 relative"></div>
+                                <span class="text-sm font-bold text-jade-300">玉璋</span>
+                            </div>
+                            
+                            <div class="artifact-card glass rounded-2xl flex flex-col items-center justify-center cursor-pointer p-4 hover:bg-white/10" onclick="showArtifactDetail('bronze-man')">
+                                <div id="gallery-model-bronze-man" class="w-full aspect-square mb-2 relative"></div>
+                                <span class="text-sm font-bold text-bronze-300">青铜大立人像</span>
+                            </div>
+                            
+                            <div class="artifact-card glass rounded-2xl flex flex-col items-center justify-center cursor-pointer p-4 hover:bg-white/10" onclick="showArtifactDetail('bronze-tree')">
+                                <div id="gallery-model-bronze-tree" class="w-full aspect-square mb-2 relative"></div>
+                                <span class="text-sm font-bold text-jade-400">青铜神树</span>
+                            </div>
+                            
+                            <div class="artifact-card glass rounded-2xl flex flex-col items-center justify-center cursor-pointer p-4 hover:bg-white/10" onclick="showArtifactDetail('gold-mask')">
+                                <div id="gallery-model-gold-mask" class="w-full aspect-square mb-2 relative"></div>
+                                <span class="text-sm font-bold text-gold-400">黄金面具</span>
+                            </div>
+                            
+                            <div class="artifact-card glass rounded-2xl flex flex-col items-center justify-center cursor-pointer p-4 hover:bg-white/10" onclick="showArtifactDetail('bronze-head')">
+                                <div id="gallery-model-bronze-head" class="w-full aspect-square mb-2 relative"></div>
+                                <span class="text-sm font-bold text-bronze-400">铜兽首冠人像</span>
+                            </div>
+                            
+                            <div class="artifact-card glass rounded-2xl flex flex-col items-center justify-center cursor-pointer p-4 hover:bg-white/10" onclick="showArtifactDetail('bronze-mask')">
+                                <div id="gallery-model-bronze-mask" class="w-full aspect-square mb-2 relative"></div>
+                                <span class="text-sm font-bold text-bronze-500">青铜纵目面具</span>
+                            </div>
+                            
+                            <div class="artifact-card glass rounded-2xl flex flex-col items-center justify-center cursor-pointer p-4 hover:bg-white/10" onclick="showArtifactDetail('bronze-bird')">
+                                <div id="gallery-model-bronze-bird" class="w-full aspect-square mb-2 relative"></div>
+                                <span class="text-sm font-bold text-bronze-200">青铜神鸟</span>
+                            </div>
+                            
+                            <div class="artifact-card glass rounded-2xl flex flex-col items-center justify-center cursor-pointer p-4 hover:bg-white/10" onclick="showArtifactDetail('human-bird')">
+                                <div id="gallery-model-human-bird" class="w-full aspect-square mb-2 relative"></div>
+                                <span class="text-sm font-bold text-bronze-300">青铜人首鸟身像</span>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+                        
+                        <!-- 导航控制 -->
+                        <div class="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex space-x-2">
+                            <button class="w-12 h-12 glass rounded-full flex items-center justify-center hover:bg-white/20 transition-all">
+                                <i class="fas fa-arrow-left"></i>
+                            </button>
+                            <button class="w-12 h-12 glass rounded-full flex items-center justify-center hover:bg-white/20 transition-all">
+                                <i class="fas fa-arrow-up"></i>
+                            </button>
+                            <button class="w-12 h-12 glass rounded-full flex items-center justify-center hover:bg-white/20 transition-all">
+                                <i class="fas fa-arrow-down"></i>
+                            </button>
+                            <button class="w-12 h-12 glass rounded-full flex items-center justify-center hover:bg-white/20 transition-all">
+                                <i class="fas fa-arrow-right"></i>
+                            </button>
+                        </div>
+                        
+                        <!-- 缩放控制 -->
+                        <div class="absolute bottom-4 right-4 flex flex-col space-y-2">
+                            <button class="w-10 h-10 glass rounded-lg flex items-center justify-center hover:bg-white/20 transition-all">
+                                <i class="fas fa-plus"></i>
+                            </button>
+                            <button class="w-10 h-10 glass rounded-lg flex items-center justify-center hover:bg-white/20 transition-all">
+                                <i class="fas fa-minus"></i>
+                            </button>
+                            <button class="w-10 h-10 glass rounded-lg flex items-center justify-center hover:bg-white/20 transition-all">
+                                <i class="fas fa-expand"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 展品信息 -->
+                <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="glass rounded-2xl p-6">
+                        <div class="flex items-center mb-4">
+                            <i class="fas fa-info-circle text-bronze-400 mr-2"></i>
+                            <span class="font-bold">展厅信息</span>
+                        </div>
+                        <p class="text-sm text-bronze-300">当前展厅：青铜器馆</p>
+                        <p class="text-sm text-bronze-400">展品数量：128件</p>
+                        <p class="text-sm text-bronze-400">展厅面积：1200㎡</p>
+                    </div>
+                    <div class="glass rounded-2xl p-6">
+                        <div class="flex items-center mb-4">
+                            <i class="fas fa-clock text-jade-400 mr-2"></i>
+                            <span class="font-bold">参观时长</span>
+                        </div>
+                        <p class="text-sm text-jade-300">建议参观时间：45分钟</p>
+                        <p class="text-sm text-jade-400">当前参观人数：23人</p>
+                    </div>
+                    <div class="glass rounded-2xl p-6">
+                        <div class="flex items-center mb-4">
+                            <i class="fas fa-headphones text-gold-400 mr-2"></i>
+                            <span class="font-bold">语音导览</span>
+                        </div>
+                        <button class="w-full py-2 bg-gradient-to-r from-gold-500 to-bronze-500 rounded-xl hover:shadow-lg transition-all">
+                            <i class="fas fa-play mr-2"></i>开始导览
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 页面6: 考古发现 ==================== -->
+        <section id="page-archaeology" class="page min-h-screen">
+            <div class="max-w-7xl mx-auto px-4 py-8">
+                <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold title-font text-bronze-200">考古发现</h2>
+                    <p class="text-bronze-400 mt-1">三星堆遗址考古历程</p>
+                </div>
+                
+                <!-- 考古时间线 -->
+                <div class="relative">
+                    <div class="absolute left-4 md:left-1/2 top-0 bottom-0 w-1 bg-gradient-to-b from-bronze-500 via-jade-500 to-gold-500 rounded-full"></div>
+                    
+                    <div class="space-y-12">
+                        <!-- 1929年 -->
+                        <div class="timeline-item relative pl-12 md:pl-0 md:grid md:grid-cols-2 md:gap-8">
+                            <div class="md:text-right md:pr-8">
+                                <div class="glass rounded-2xl p-6 inline-block">
+                                    <span class="text-bronze-400 text-sm">1929年</span>
+                                    <h3 class="text-xl font-bold mt-1">发现之初</h3>
+                                    <p class="text-bronze-300 text-sm mt-2">农民燕道诚在挖沟时意外发现玉石器，揭开了三星堆遗址的神秘面纱。</p>
+                                </div>
+                            </div>
+                            <div class="hidden md:block"></div>
+                            <div class="absolute left-2 md:left-1/2 md:-translate-x-1/2 w-5 h-5 bg-bronze-500 rounded-full border-4 border-bronze-900"></div>
+                        </div>
+                        
+                        <!-- 1986年 -->
+                        <div class="timeline-item relative pl-12 md:pl-0 md:grid md:grid-cols-2 md:gap-8">
+                            <div class="hidden md:block"></div>
+                            <div class="md:pl-8">
+                                <div class="glass rounded-2xl p-6 inline-block">
+                                    <span class="text-jade-400 text-sm">1986年</span>
+                                    <h3 class="text-xl font-bold mt-1">重大突破</h3>
+                                    <p class="text-jade-300 text-sm mt-2">发现一、二号祭祀坑，出土青铜大立人、青铜神树等珍贵文物千余件，震惊世界。</p>
+                                </div>
+                            </div>
+                            <div class="absolute left-2 md:left-1/2 md:-translate-x-1/2 w-5 h-5 bg-jade-500 rounded-full border-4 border-jade-900"></div>
+                        </div>
+                        
+                        <!-- 2019-2022年 -->
+                        <div class="timeline-item relative pl-12 md:pl-0 md:grid md:grid-cols-2 md:gap-8">
+                            <div class="md:text-right md:pr-8">
+                                <div class="glass rounded-2xl p-6 inline-block">
+                                    <span class="text-gold-400 text-sm">2019-2022年</span>
+                                    <h3 class="text-xl font-bold mt-1">新坑发掘</h3>
+                                    <p class="text-gold-300 text-sm mt-2">新发现三至八号祭祀坑，出土黄金面具、青铜神坛等大量珍贵文物。</p>
+                                </div>
+                            </div>
+                            <div class="hidden md:block"></div>
+                            <div class="absolute left-2 md:left-1/2 md:-translate-x-1/2 w-5 h-5 bg-gold-500 rounded-full border-4 border-gold-900"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 祭祀坑统计 -->
+                <div class="mt-16">
+                    <h3 class="text-2xl font-bold title-font text-center mb-8 text-bronze-200">祭祀坑分布</h3>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div class="glass rounded-2xl p-6 text-center hover:bg-white/20 transition-all cursor-pointer">
+                            <div class="text-3xl font-bold text-bronze-300 mb-2">一号坑</div>
+                            <div class="text-sm text-bronze-400">1986年发现</div>
+                            <div class="text-xs text-bronze-500 mt-1">出土文物420件</div>
+                        </div>
+                        <div class="glass rounded-2xl p-6 text-center hover:bg-white/20 transition-all cursor-pointer">
+                            <div class="text-3xl font-bold text-jade-300 mb-2">二号坑</div>
+                            <div class="text-sm text-jade-400">1986年发现</div>
+                            <div class="text-xs text-jade-500 mt-1">出土文物1300件</div>
+                        </div>
+                        <div class="glass rounded-2xl p-6 text-center hover:bg-white/20 transition-all cursor-pointer">
+                            <div class="text-3xl font-bold text-gold-300 mb-2">三号坑</div>
+                            <div class="text-sm text-gold-400">2021年发现</div>
+                            <div class="text-xs text-gold-500 mt-1">出土文物200+件</div>
+                        </div>
+                        <div class="glass rounded-2xl p-6 text-center hover:bg-white/20 transition-all cursor-pointer">
+                            <div class="text-3xl font-bold text-bronze-200 mb-2">四-八号坑</div>
+                            <div class="text-sm text-bronze-300">2021-2022年</div>
+                            <div class="text-xs text-bronze-400 mt-1">持续发掘中</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 页面7: 文化研究 ==================== -->
+        <section id="page-research" class="page min-h-screen">
+            <div class="max-w-7xl mx-auto px-4 py-8">
+                <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold title-font text-bronze-200">文化研究</h2>
+                    <p class="text-bronze-400 mt-1">古蜀文明学术研究</p>
+                </div>
+                
+                <!-- 研究主题 -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
+                    <div class="glass rounded-2xl p-6 hover:bg-white/20 transition-all cursor-pointer transform hover:-translate-y-1" onclick="openResearchDetail(1)">
+                        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-bronze-400 to-bronze-600 flex items-center justify-center mb-4">
+                            <i class="fas fa-book text-xl"></i>
+                        </div>
+                        <h3 class="text-lg font-bold mb-2">青铜文明研究</h3>
+                        <p class="text-sm text-bronze-400">探索三星堆青铜器的铸造工艺与文化内涵</p>
+                        <div class="mt-4 flex items-center text-bronze-300 text-sm">
+                            <span class="mr-4"><i class="fas fa-file-alt mr-1"></i>156篇论文</span>
+                            <span><i class="fas fa-download mr-1"></i>2.3k下载</span>
+                        </div>
+                    </div>
+                    
+                    <div class="glass rounded-2xl p-6 hover:bg-white/20 transition-all cursor-pointer transform hover:-translate-y-1" onclick="openResearchDetail(2)">
+                        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-jade-400 to-jade-600 flex items-center justify-center mb-4">
+                            <i class="fas fa-globe-asia text-xl"></i>
+                        </div>
+                        <h3 class="text-lg font-bold mb-2">古蜀文明起源</h3>
+                        <p class="text-sm text-jade-400">研究古蜀文明的起源、发展与衰落历程</p>
+                        <div class="mt-4 flex items-center text-jade-300 text-sm">
+                            <span class="mr-4"><i class="fas fa-file-alt mr-1"></i>89篇论文</span>
+                            <span><i class="fas fa-download mr-1"></i>1.8k下载</span>
+                        </div>
+                    </div>
+                    
+                    <div class="glass rounded-2xl p-6 hover:bg-white/20 transition-all cursor-pointer transform hover:-translate-y-1" onclick="openResearchDetail(3)">
+                        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center mb-4">
+                            <i class="fas fa-pray text-xl"></i>
+                        </div>
+                        <h3 class="text-lg font-bold mb-2">祭祀文化研究</h3>
+                        <p class="text-sm text-gold-400">解读三星堆祭祀坑的宗教与礼仪意义</p>
+                        <div class="mt-4 flex items-center text-gold-300 text-sm">
+                            <span class="mr-4"><i class="fas fa-file-alt mr-1"></i>124篇论文</span>
+                            <span><i class="fas fa-download mr-1"></i>3.1k下载</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 学术论文 -->
+                <div class="glass rounded-2xl p-6">
+                    <h3 class="text-xl font-bold mb-4 flex items-center">
+                        <i class="fas fa-graduation-cap mr-2 text-bronze-400"></i>最新研究成果
+                    </h3>
+                    <div class="space-y-4">
+                        <div class="flex items-start space-x-4 p-4 rounded-xl hover:bg-white/10 transition-all cursor-pointer">
+                            <div class="w-10 h-10 rounded-lg bg-bronze-500/30 flex items-center justify-center flex-shrink-0">
+                                <i class="fas fa-file-pdf text-bronze-400"></i>
+                            </div>
+                            <div class="flex-1">
+                                <h4 class="font-bold">三星堆青铜器铸造工艺研究</h4>
+                                <p class="text-sm text-bronze-400 mt-1">作者：张明远 等 | 发表于《考古学报》</p>
+                                <div class="flex items-center mt-2 text-xs text-bronze-500">
+                                    <span class="mr-4"><i class="fas fa-calendar mr-1"></i>2024年3月</span>
+                                    <span><i class="fas fa-eye mr-1"></i>1,234次阅读</span>
+                                </div>
+                            </div>
+                            <button class="px-4 py-2 glass rounded-lg hover:bg-white/20 transition-all text-sm">
+                                <i class="fas fa-download mr-1"></i>下载
+                            </button>
+                        </div>
+                        
+                        <div class="flex items-start space-x-4 p-4 rounded-xl hover:bg-white/10 transition-all cursor-pointer">
+                            <div class="w-10 h-10 rounded-lg bg-jade-500/30 flex items-center justify-center flex-shrink-0">
+                                <i class="fas fa-file-pdf text-jade-400"></i>
+                            </div>
+                            <div class="flex-1">
+                                <h4 class="font-bold">古蜀文明与中原文明关系探析</h4>
+                                <p class="text-sm text-jade-400 mt-1">作者：李华 | 发表于《文物》</p>
+                                <div class="flex items-center mt-2 text-xs text-jade-500">
+                                    <span class="mr-4"><i class="fas fa-calendar mr-1"></i>2024年2月</span>
+                                    <span><i class="fas fa-eye mr-1"></i>987次阅读</span>
+                                </div>
+                            </div>
+                            <button class="px-4 py-2 glass rounded-lg hover:bg-white/20 transition-all text-sm">
+                                <i class="fas fa-download mr-1"></i>下载
+                            </button>
+                        </div>
+                        
+                        <div class="flex items-start space-x-4 p-4 rounded-xl hover:bg-white/10 transition-all cursor-pointer">
+                            <div class="w-10 h-10 rounded-lg bg-gold-500/30 flex items-center justify-center flex-shrink-0">
+                                <i class="fas fa-file-pdf text-gold-400"></i>
+                            </div>
+                            <div class="flex-1">
+                                <h4 class="font-bold">三星堆黄金面具工艺与象征意义</h4>
+                                <p class="text-sm text-gold-400 mt-1">作者：王建国 等 | 发表于《考古与文物》</p>
+                                <div class="flex items-center mt-2 text-xs text-gold-500">
+                                    <span class="mr-4"><i class="fas fa-calendar mr-1"></i>2024年1月</span>
+                                    <span><i class="fas fa-eye mr-1"></i>2,156次阅读</span>
+                                </div>
+                            </div>
+                            <button class="px-4 py-2 glass rounded-lg hover:bg-white/20 transition-all text-sm">
+                                <i class="fas fa-download mr-1"></i>下载
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 页面8: 数字修复 ==================== -->
+        <section id="page-restore" class="page min-h-screen">
+            <div class="max-w-7xl mx-auto px-4 py-8">
+                <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold title-font text-bronze-200">数字修复</h2>
+                    <p class="text-bronze-400 mt-1">文物数字化保护与修复</p>
+                </div>
+                
+                <!-- 修复工具 -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                    <!-- 修复工作区 -->
+                    <div class="glass rounded-2xl p-6">
+                        <h3 class="text-lg font-bold mb-4 flex items-center">
+                            <i class="fas fa-tools mr-2 text-bronze-400"></i>修复工作区
+                        </h3>
+                        <div class="aspect-video bg-bronze-900/50 rounded-xl relative overflow-hidden mb-4">
+                            <svg class="w-full h-full" viewBox="0 0 400 300">
+                                <!-- 残损的文物 -->
+                                <g fill="none" stroke="#d4a857" stroke-width="2" id="damagedArtifact">
+                                    <ellipse cx="200" cy="100" rx="60" ry="70"/>
+                                    <path d="M140 100 Q200 50 260 100" stroke-dasharray="5,5"/>
+                                    <ellipse cx="180" cy="90" rx="15" ry="20" fill="#2d1c09"/>
+                                    <ellipse cx="220" cy="90" rx="15" ry="20" fill="#2d1c09"/>
+                                    <path d="M170 140 Q200 160 230 140"/>
+                                    <!-- 裂纹 -->
+                                    <path d="M180 60 L200 80 L190 100" stroke="#ff6b6b" stroke-width="1"/>
+                                    <path d="M230 70 L240 90 L235 110" stroke="#ff6b6b" stroke-width="1"/>
+                                </g>
+                            </svg>
+                            <div class="absolute top-2 left-2 glass rounded-lg px-2 py-1 text-xs">
+                                <span class="text-red-400"><i class="fas fa-exclamation-triangle mr-1"></i>检测到2处损伤</span>
+                            </div>
+                        </div>
+                        <div class="flex space-x-2">
+                            <button onclick="startRestore()" class="flex-1 py-2 bg-gradient-to-r from-bronze-500 to-gold-500 rounded-xl hover:shadow-lg transition-all">
+                                <i class="fas fa-magic mr-2"></i>开始修复
+                            </button>
+                            <button class="px-4 py-2 glass rounded-xl hover:bg-white/20 transition-all">
+                                <i class="fas fa-undo"></i>
+                            </button>
+                            <button class="px-4 py-2 glass rounded-xl hover:bg-white/20 transition-all">
+                                <i class="fas fa-redo"></i>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- 修复参数 -->
+                    <div class="glass rounded-2xl p-6">
+                        <h3 class="text-lg font-bold mb-4 flex items-center">
+                            <i class="fas fa-sliders-h mr-2 text-jade-400"></i>修复参数
+                        </h3>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="text-sm text-bronze-300 mb-2 block">修复精度</label>
+                                <input type="range" class="w-full" min="1" max="100" value="75">
+                                <div class="flex justify-between text-xs text-bronze-500 mt-1">
+                                    <span>快速</span>
+                                    <span>精细</span>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="text-sm text-bronze-300 mb-2 block">纹理匹配度</label>
+                                <input type="range" class="w-full" min="1" max="100" value="85">
+                            </div>
+                            <div>
+                                <label class="text-sm text-bronze-300 mb-2 block">颜色校正</label>
+                                <input type="range" class="w-full" min="1" max="100" value="60">
+                            </div>
+                            <div>
+                                <label class="text-sm text-bronze-300 mb-2 block">边缘融合</label>
+                                <input type="range" class="w-full" min="1" max="100" value="70">
+                            </div>
+                            
+                            <div class="pt-4 border-t border-white/10">
+                                <h4 class="text-sm font-bold mb-2">修复方法</h4>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <label class="flex items-center space-x-2 cursor-pointer">
+                                        <input type="radio" name="method" checked class="accent-bronze-500">
+                                        <span class="text-sm">AI智能修复</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 cursor-pointer">
+                                        <input type="radio" name="method" class="accent-bronze-500">
+                                        <span class="text-sm">参考对比修复</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 cursor-pointer">
+                                        <input type="radio" name="method" class="accent-bronze-500">
+                                        <span class="text-sm">手工标注修复</span>
+                                    </label>
+                                    <label class="flex items-center space-x-2 cursor-pointer">
+                                        <input type="radio" name="method" class="accent-bronze-500">
+                                        <span class="text-sm">混合修复</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 修复案例 -->
+                <div class="glass rounded-2xl p-6">
+                    <h3 class="text-lg font-bold mb-4 flex items-center">
+                        <i class="fas fa-history mr-2 text-gold-400"></i>修复案例展示
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="glass rounded-xl p-4">
+                            <div class="aspect-square bg-bronze-900/50 rounded-lg mb-3 flex items-center justify-center">
+                                <svg class="w-24 h-24 text-bronze-400" viewBox="0 0 100 100">
+                                    <circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="2"/>
+                                    <circle cx="35" cy="45" r="8"/>
+                                    <circle cx="65" cy="45" r="8"/>
+                                    <path d="M35 65 Q50 75 65 65" fill="none" stroke="currentColor" stroke-width="2"/>
+                                </svg>
+                            </div>
+                            <h4 class="font-bold text-sm">青铜面具修复</h4>
+                            <p class="text-xs text-bronze-400 mt-1">完成度：100%</p>
+                            <div class="w-full h-1 bg-bronze-900 rounded-full mt-2">
+                                <div class="h-full bg-gradient-to-r from-bronze-500 to-gold-500 rounded-full" style="width: 100%"></div>
+                            </div>
+                        </div>
+                        
+                        <div class="glass rounded-xl p-4">
+                            <div class="aspect-square bg-jade-900/50 rounded-lg mb-3 flex items-center justify-center">
+                                <svg class="w-24 h-24 text-jade-400" viewBox="0 0 100 100">
+                                    <path d="M50 10 L30 50 L50 90 L70 50 Z" fill="none" stroke="currentColor" stroke-width="2"/>
+                                    <circle cx="50" cy="30" r="5"/>
+                                </svg>
+                            </div>
+                            <h4 class="font-bold text-sm">玉璋修复</h4>
+                            <p class="text-xs text-jade-400 mt-1">完成度：85%</p>
+                            <div class="w-full h-1 bg-jade-900 rounded-full mt-2">
+                                <div class="h-full bg-gradient-to-r from-jade-500 to-jade-300 rounded-full" style="width: 85%"></div>
+                            </div>
+                        </div>
+                        
+                        <div class="glass rounded-xl p-4">
+                            <div class="aspect-square bg-gold-900/50 rounded-lg mb-3 flex items-center justify-center">
+                                <svg class="w-24 h-24 text-gold-400" viewBox="0 0 100 100">
+                                    <ellipse cx="50" cy="50" rx="35" ry="40" fill="none" stroke="currentColor" stroke-width="2"/>
+                                    <ellipse cx="40" cy="45" rx="8" ry="10"/>
+                                    <ellipse cx="60" cy="45" rx="8" ry="10"/>
+                                </svg>
+                            </div>
+                            <h4 class="font-bold text-sm">黄金面具修复</h4>
+                            <p class="text-xs text-gold-400 mt-1">完成度：92%</p>
+                            <div class="w-full h-1 bg-gold-900 rounded-full mt-2">
+                                <div class="h-full bg-gradient-to-r from-gold-500 to-gold-300 rounded-full" style="width: 92%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 页面9: 互动体验 ==================== -->
+        <section id="page-experience" class="page min-h-screen">
+            <div class="max-w-7xl mx-auto px-4 py-8">
+                <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold title-font text-bronze-200">互动体验</h2>
+                    <p class="text-bronze-400 mt-1">AR/VR沉浸式体验</p>
+                </div>
+                
+                <!-- 体验模式选择 -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    <div class="glass rounded-2xl p-8 hover:bg-white/20 transition-all cursor-pointer group" onclick="startExperience('ar')">
+                        <div class="flex items-center mb-4">
+                            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-bronze-400 to-gold-500 flex items-center justify-center mr-4 group-hover:scale-110 transition-transform">
+                                <i class="fas fa-mobile-alt text-3xl"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-xl font-bold">AR增强现实</h3>
+                                <p class="text-bronze-400 text-sm">在现实环境中查看文物</p>
+                            </div>
+                        </div>
+                        <p class="text-bronze-300 text-sm mb-4">使用手机摄像头扫描，将三星堆文物投射到您的现实环境中，近距离观察每一个细节。</p>
+                        <button class="w-full py-3 bg-gradient-to-r from-bronze-500 to-gold-500 rounded-xl hover:shadow-lg transition-all">
+                            <i class="fas fa-play mr-2"></i>启动AR体验
+                        </button>
+                    </div>
+                    
+                    <div class="glass rounded-2xl p-8 hover:bg-white/20 transition-all cursor-pointer group" onclick="startExperience('vr')">
+                        <div class="flex items-center mb-4">
+                            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-jade-400 to-jade-600 flex items-center justify-center mr-4 group-hover:scale-110 transition-transform">
+                                <i class="fas fa-vr-cardboard text-3xl"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-xl font-bold">VR虚拟现实</h3>
+                                <p class="text-jade-400 text-sm">沉浸式虚拟展厅体验</p>
+                            </div>
+                        </div>
+                        <p class="text-jade-300 text-sm mb-4">佩戴VR设备，穿越时空回到三千年前的古蜀国，亲身体验神秘的祭祀仪式。</p>
+                        <button class="w-full py-3 bg-gradient-to-r from-jade-500 to-jade-400 rounded-xl hover:shadow-lg transition-all">
+                            <i class="fas fa-play mr-2"></i>启动VR体验
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 互动游戏 -->
+                <div class="glass rounded-2xl p-6 mb-8">
+                    <h3 class="text-lg font-bold mb-4 flex items-center">
+                        <i class="fas fa-gamepad mr-2 text-gold-400"></i>互动小游戏
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="glass rounded-xl p-4 text-center hover:bg-white/20 transition-all cursor-pointer" onclick="playGame('puzzle')">
+                            <div class="w-16 h-16 mx-auto rounded-xl bg-bronze-500/30 flex items-center justify-center mb-3">
+                                <i class="fas fa-puzzle-piece text-2xl text-bronze-400"></i>
+                            </div>
+                            <h4 class="font-bold">文物拼图</h4>
+                            <p class="text-xs text-bronze-400 mt-1">拼出完整文物图案</p>
+                        </div>
+                        <div class="glass rounded-xl p-4 text-center hover:bg-white/20 transition-all cursor-pointer" onclick="playGame('quiz')">
+                            <div class="w-16 h-16 mx-auto rounded-xl bg-jade-500/30 flex items-center justify-center mb-3">
+                                <i class="fas fa-question-circle text-2xl text-jade-400"></i>
+                            </div>
+                            <h4 class="font-bold">知识问答</h4>
+                            <p class="text-xs text-jade-400 mt-1">测试三星堆知识</p>
+                        </div>
+                        <div class="glass rounded-xl p-4 text-center hover:bg-white/20 transition-all cursor-pointer" onclick="playGame('excavate')">
+                            <div class="w-16 h-16 mx-auto rounded-xl bg-gold-500/30 flex items-center justify-center mb-3">
+                                <i class="fas fa-hammer text-2xl text-gold-400"></i>
+                            </div>
+                            <h4 class="font-bold">模拟发掘</h4>
+                            <p class="text-xs text-gold-400 mt-1">体验考古发掘过程</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 互动问答游戏界面 -->
+                <div id="quizGame" class="hidden glass rounded-2xl p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <h3 class="text-lg font-bold flex items-center">
+                            <i class="fas fa-question-circle mr-2 text-jade-400"></i>三星堆知识问答
+                        </h3>
+                        <button onclick="closeQuiz()" class="text-bronze-400 hover:text-white transition-colors">
+                            <i class="fas fa-times text-xl"></i>
+                        </button>
+                    </div>
+                    <div id="quizContent">
+                        <div class="mb-6">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-sm text-bronze-400">题目 <span id="currentQuestion">1</span>/5</span>
+                                <span class="text-sm text-jade-400">得分：<span id="quizScore">0</span></span>
+                            </div>
+                            <div class="w-full h-2 bg-bronze-900 rounded-full">
+                                <div id="quizProgress" class="h-full bg-gradient-to-r from-jade-500 to-jade-300 rounded-full transition-all" style="width: 20%"></div>
+                            </div>
+                        </div>
+                        <div id="questionArea">
+                            <h4 class="text-xl font-bold mb-4" id="questionText">三星堆遗址位于哪个省份？</h4>
+                            <div class="space-y-3" id="answerOptions">
+                                <button onclick="selectAnswer(0)" class="w-full text-left p-4 glass rounded-xl hover:bg-white/20 transition-all">
+                                    A. 陕西省
+                                </button>
+                                <button onclick="selectAnswer(1)" class="w-full text-left p-4 glass rounded-xl hover:bg-white/20 transition-all">
+                                    B. 四川省
+                                </button>
+                                <button onclick="selectAnswer(2)" class="w-full text-left p-4 glass rounded-xl hover:bg-white/20 transition-all">
+                                    C. 湖北省
+                                </button>
+                                <button onclick="selectAnswer(3)" class="w-full text-left p-4 glass rounded-xl hover:bg-white/20 transition-all">
+                                    D. 云南省
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 页面10: 关于项目 ==================== -->
+        <section id="page-about" class="page min-h-screen">
+            <div class="max-w-7xl mx-auto px-4 py-8">
+                <div class="text-center mb-12">
+                    <h2 class="text-3xl font-bold title-font text-bronze-200">关于项目</h2>
+                    <p class="text-bronze-400 mt-1">数字媒体技术专业本科毕业设计</p>
+                </div>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- 项目信息 -->
+                    <div class="glass rounded-2xl p-8">
+                        <h3 class="text-xl font-bold mb-6 flex items-center">
+                            <i class="fas fa-info-circle mr-2 text-bronze-400"></i>项目信息
+                        </h3>
+                        <div class="space-y-4">
+                            <div class="flex items-start">
+                                <span class="text-bronze-400 w-24 flex-shrink-0">项目名称</span>
+                                <span class="text-white">三星堆数字场景编辑</span>
+                            </div>
+                            <div class="flex items-start">
+                                <span class="text-bronze-400 w-24 flex-shrink-0">项目类型</span>
+                                <span class="text-white">本科毕业设计</span>
+                            </div>
+                            <div class="flex items-start">
+                                <span class="text-bronze-400 w-24 flex-shrink-0">专业方向</span>
+                                <span class="text-white">数字媒体技术</span>
+                            </div>
+                            <div class="flex items-start">
+                                <span class="text-bronze-400 w-24 flex-shrink-0">完成时间</span>
+                                <span class="text-white" id="completionDate"></span>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-8 pt-6 border-t border-white/10">
+                            <h4 class="font-bold mb-4">技术栈</h4>
+                            <div class="flex flex-wrap gap-2">
+                                <span class="px-3 py-1 glass rounded-full text-sm">HTML5</span>
+                                <span class="px-3 py-1 glass rounded-full text-sm">CSS3</span>
+                                <span class="px-3 py-1 glass rounded-full text-sm">JavaScript</span>
+                                <span class="px-3 py-1 glass rounded-full text-sm">Tailwind CSS</span>
+                                <span class="px-3 py-1 glass rounded-full text-sm">SVG</span>
+                                <span class="px-3 py-1 glass rounded-full text-sm">响应式设计</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 功能特性 -->
+                    <div class="glass rounded-2xl p-8">
+                        <h3 class="text-xl font-bold mb-6 flex items-center">
+                            <i class="fas fa-star mr-2 text-gold-400"></i>功能特性
+                        </h3>
+                        <div class="space-y-4">
+                            <div class="flex items-start space-x-3">
+                                <div class="w-8 h-8 rounded-lg bg-bronze-500/30 flex items-center justify-center flex-shrink-0">
+                                    <i class="fas fa-check text-bronze-400"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold">时间轴可视化</h4>
+                                    <p class="text-sm text-bronze-400">以时间轴形式展示文物年代演进</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start space-x-3">
+                                <div class="w-8 h-8 rounded-lg bg-jade-500/30 flex items-center justify-center flex-shrink-0">
+                                    <i class="fas fa-check text-jade-400"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold">场景编辑器</h4>
+                                    <p class="text-sm text-jade-400">支持添加、移动、旋转、缩放文物对象</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start space-x-3">
+                                <div class="w-8 h-8 rounded-lg bg-gold-500/30 flex items-center justify-center flex-shrink-0">
+                                    <i class="fas fa-check text-gold-400"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold">虚拟展厅</h4>
+                                    <p class="text-sm text-gold-400">沉浸式虚拟展厅观展体验</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start space-x-3">
+                                <div class="w-8 h-8 rounded-lg bg-bronze-400/30 flex items-center justify-center flex-shrink-0">
+                                    <i class="fas fa-check text-bronze-300"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold">数字修复</h4>
+                                    <p class="text-sm text-bronze-300">文物数字化保护与修复模拟</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start space-x-3">
+                                <div class="w-8 h-8 rounded-lg bg-jade-400/30 flex items-center justify-center flex-shrink-0">
+                                    <i class="fas fa-check text-jade-300"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold">互动体验</h4>
+                                    <p class="text-sm text-jade-300">AR/VR体验入口与互动游戏</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 项目统计 -->
+                <div class="mt-8 glass rounded-2xl p-8">
+                    <h3 class="text-xl font-bold mb-6 text-center">项目统计</h3>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div class="text-center">
+                            <div class="text-4xl font-bold text-bronze-300 mb-2">10+</div>
+                            <div class="text-sm text-bronze-400">功能页面</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-4xl font-bold text-jade-300 mb-2">50+</div>
+                            <div class="text-sm text-jade-400">文物展示</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-4xl font-bold text-gold-300 mb-2">20+</div>
+                            <div class="text-sm text-gold-400">交互功能</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-4xl font-bold text-bronze-200 mb-2">100%</div>
+                            <div class="text-sm text-bronze-300">响应式设计</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 底部信息栏 -->
+    <footer class="glass-dark mt-8 py-6">
+        <div class="max-w-7xl mx-auto px-4">
+            <div class="flex flex-col md:flex-row items-center justify-between">
+                <div class="flex items-center space-x-4 mb-4 md:mb-0">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-bronze-400 to-gold-500 flex items-center justify-center">
+                        <i class="fas fa-landmark text-bronze-900"></i>
+                    </div>
+                    <div>
+                        <div class="font-bold title-font">三星堆数字场景</div>
+                        <div class="text-xs text-bronze-400">Digital Scene of Sanxingdui</div>
+                    </div>
+                </div>
+                <div class="text-center md:text-right">
+                    <div class="text-sm text-bronze-400">数字媒体技术专业本科毕业设计</div>
+                    <div class="text-xs text-bronze-500" id="footerDate"></div>
+                </div>
+            </div>
+        </div>
+    </footer>
+<div id="researchModal" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4 sm:p-6 opacity-0 transition-opacity duration-300">
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-md" onclick="closeResearchDetail()"></div>
+        
+        <div class="glass-dark border border-white/20 rounded-3xl w-full max-w-4xl max-h-[85vh] overflow-hidden relative z-10 flex flex-col shadow-2xl transform scale-95 transition-transform duration-300" id="researchModalBody">
+            
+            <div class="flex justify-between items-center p-6 border-b border-white/10 bg-black/20">
+                <h3 id="researchModalTitle" class="text-2xl font-bold title-font text-bronze-200 flex items-center">
+                    <i id="researchModalIcon" class="fas mr-3"></i><span>研究详情</span>
+                </h3>
+                <button onclick="closeResearchDetail()" class="w-10 h-10 rounded-full glass flex items-center justify-center hover:bg-red-500/80 hover:text-white transition-colors text-bronze-400">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            
+            <div class="p-6 md:p-8 overflow-y-auto scrollbar-hide space-y-6" id="researchModalContent">
+                </div>
+        </div>
+    </div>
+    <!-- 消息提示 -->
+    <div id="toast" class="fixed bottom-4 right-4 glass rounded-xl px-6 py-3 transform translate-y-20 opacity-0 transition-all z-50">
+        <span id="toastMessage"></span>
+    </div>
+<script>
+        // ==================== 全局变量 ====================
+        let currentPage = 'home';
+        let selectedArtifact = null;
+        let editorTool = 'select';
+        let sceneObjects = [];
+        let selectedObjectIndex = -1;
+        let currentQuestionIndex = 0;
+        let quizScore = 0;
+        
+        // 文物数据
+        const artifacts = [
+            {
+                id: 'bronze-man', name: '青铜大立人像', type: 'bronze', year: '公元前1200年', yearNum: -1200, era: '商代晚期',
+                description: '青铜大立人像高262厘米，重逾180公斤，是世界上现存最高的青铜人像。人像头戴高冠，身穿窄袖与半臂式共三层衣裳，衣服纹饰繁复精丽，以龙纹为主，辅配鸟纹、虫纹和目纹等。在三星堆众多的青铜雕像群中，足以领衔群像的最高统治者非大立人像莫属。',
+                discovery: '1986年出土于二号祭祀坑', size: '高262厘米，重180公斤', material: '青铜', svgColor: '#d4a857'
+            },
+            {
+                id: 'bronze-tree', name: '青铜神树', type: 'bronze', year: '公元前1200年', yearNum: -1200, era: '商代晚期',
+                description: '青铜神树通高396厘米，是中国最大的青铜文物。树分三层，每层三枝，共九枝，枝头有花果，果上有鸟。神树反映了古蜀人的宇宙观念和通天思想。',
+                discovery: '1986年出土于二号祭祀坑', size: '通高396厘米', material: '青铜', svgColor: '#57d4ab'
+            },
+            {
+                id: 'gold-mask', name: '黄金面具', type: 'gold', year: '公元前1200年', yearNum: -1200, era: '商代晚期',
+                description: '黄金面具残高28.5厘米，金箔厚度仅0.2毫米，是目前三星堆发现的最大黄金面具。展现了古蜀高超的金器工艺和独特的审美观念。',
+                discovery: '2021年出土于三号祭祀坑', size: '残高28.5厘米', material: '黄金', svgColor: '#d4c857'
+            },
+            {
+                id: 'bronze-head', name: '铜兽首冠人像', type: 'bronze', year: '公元前1200年', yearNum: -1200, era: '商代晚期',
+                description: '铜兽首冠人像是三星堆二号祭祀坑出土的商代青铜礼器，残高40.2厘米。人像身着对襟法衣，腰间插觹，双臂环抱呈执握玉琮状。',
+                discovery: '1986年出土于一、二号祭祀坑', size: '高约40厘米', material: '青铜', svgColor: '#c18a2e'
+            },
+            {
+                id: 'bronze-mask', name: '青铜纵目面具', type: 'bronze', year: '公元前1200年', yearNum: -1200, era: '商代晚期',
+                description: '青铜纵目面具眼球极度夸张，呈圆柱状向前凸出，被称为"千里眼"，是三星堆最具代表性的文物之一。',
+                discovery: '1986年出土于二号祭祀坑', size: '宽138厘米，高66厘米', material: '青铜', svgColor: '#a67024'
+            },
+            {
+                id: 'jade-zhang', name: '玉璋', type: 'jade', year: '公元前1300年', yearNum: -1300, era: '商代',
+                description: '玉璋是古代祭祀礼仪中的重要礼器，三星堆出土的玉璋数量众多，制作精美，反映了古蜀的祭祀文化。',
+                discovery: '1986年出土于祭祀坑', size: '长约30-50厘米', material: '玉石', svgColor: '#57d4ab'
+            },
+            {
+                id: 'human-bird', name: '青铜人首鸟身像', type: 'bronze', year: '公元前1200年', yearNum: -1200, era: '商代晚期',
+                material: '青铜', size: '通高约12厘米', discovery: '出土于三星堆二号祭祀坑',
+                description: '此器人首鸟身，头戴高冠，羽翼丰满，象征着古蜀人对鸟类的崇拜以及古代神话中蚕丛的传说形象。'
+            },
+            {
+                id: 'bronze-bird', name: '青铜神鸟', type: 'bronze', year: '公元前1200年', yearNum: -1200, era: '商代晚期',
+                description: '青铜神鸟造型优美，展翅欲飞，是古蜀人崇拜的神鸟形象，可能与太阳崇拜有关。',
+                discovery: '1986年出土于二号祭祀坑', size: '高约20厘米', material: '青铜', svgColor: '#8b5a1b'
+            }
+        ];
+
+        // 问答题目
+        const quizQuestions = [
+            { question: '三星堆遗址位于哪个省份？', options: ['陕西省', '四川省', '湖北省', '云南省'], correct: 1 },
+            { question: '三星堆青铜大立人像的高度约为？', options: ['1.62米', '2.62米', '3.62米', '4.62米'], correct: 1 },
+            { question: '三星堆遗址距今约有多少年历史？', options: ['1000年', '2000年', '3000年', '4000年'], correct: 2 },
+            { question: '三星堆最早是在哪一年被发现的？', options: ['1929年', '1986年', '2000年', '2021年'], correct: 0 },
+            { question: '三星堆出土的黄金面具是什么材质？', options: ['铜镀金', '纯金', '金箔', '合金'], correct: 2 }
+        ];
+
+        // ==================== 初始化 ====================
+        document.addEventListener('DOMContentLoaded', function() {
+            updateDateTime();
+            setInterval(updateDateTime, 1000);
+            generateTimeline();
+            initScrollAnimations();
+            document.getElementById('completionDate').textContent = new Date().toLocaleDateString('zh-CN');
+            document.getElementById('footerDate').textContent = '© ' + new Date().getFullYear() + ' 三星堆数字场景编辑系统';
+            
+            // 初始化首页 3D 模型
+            initHomeModels();
+        });
+
+        function updateDateTime() {
+            const now = new Date();
+            document.getElementById('currentDate').textContent = now.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
+            document.getElementById('currentTime').textContent = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        // ==================== 首页 3D 模型加载 (修复高度坍塌与真3D自动旋转) ====================
+        let isHomeLoaded = false;
+        // 修改 initHomeModels 函数
+function initHomeModels() {
+    // 增加一个重试逻辑，如果找不到容器就等会儿再试
+    const checkExist = document.getElementById('home-model-bronze-man');
+    if (!checkExist) {
+        console.log("⚠️ 还没找到大立人容器，100ms后重试...");
+        setTimeout(initHomeModels, 100);
+        return;
+    }
+
+    if (isHomeLoaded) return;
+    isHomeLoaded = true;
+    
+    console.log("🚀 开始加载首页模型...");
+
+    const homeItems = [
+        { id: 'home-model-bronze-man', file: '青铜大立人像' },
+        { id: 'home-model-bronze-tree', file: '青铜神树' },
+        { id: 'home-model-gold-mask', file: '黄金面具' }
+    ];
+
+    homeItems.forEach((item, index) => {
+        // 给第一个也加上至少 200ms 的延迟，错开渲染峰值
+        setTimeout(() => {
+            console.log(`📦 正在初始化: ${item.file} (${item.id})`);
+            initHome3DModel(item.id, item.file);
+        }, (index + 1) * 300); 
+    });
+}
+function initHome3DModel(containerId, fileName) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    // 1. 初始化容器状态，防止高度塌陷
+    container.style.minHeight = '250px'; 
+    container.innerHTML = `
+        <div class="w-full h-full flex flex-col items-center justify-center text-white/50 text-xs">
+            <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
+            <span>正在唤醒 ${fileName}...</span>
+        </div>
+    `;
+
+    const width = container.clientWidth || 280;
+    const height = container.clientHeight || 280;
+    
+    // 2. 创建场景、相机和渲染器
+    const scene = new THREE.Scene();
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+
+    // 相机设置：FOV 45度，距离 300 保证视野开阔
+    const camera = new THREE.PerspectiveCamera(45, width / height, 1, 2000);
+    camera.position.set(0, 40, 300); 
+
+    // 3. 灯光配置
+    scene.add(new THREE.AmbientLight(0xffffff, 0.8)); 
+    const mainLight = new THREE.DirectionalLight(0xffeedd, 1.2);
+    mainLight.position.set(100, 200, 100);
+    scene.add(mainLight);
+
+    // 4. 控制器设置
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableZoom = false; 
+    controls.enablePan = false;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 2.0;
+
+    // 5. 纹理映射表
+    const textureMap = {
+        '玉璋': '01.png', '青铜大立人像': '02.jpg', '青铜神树': '03.jpg', '黄金面具': '04.jpg',
+        '铜兽首冠人像': '05.jpg', '青铜纵目面具': '06.png', '青铜人首鸟身像': '07.jpg', '青铜神鸟': '08.png' 
+    };
+    const textureFileName = textureMap[fileName] || '01.png'; 
+    const currentTexture = new THREE.TextureLoader().load(`models/${textureFileName}`);
+    currentTexture.encoding = THREE.sRGBEncoding;
+
+    // 6. 加载 FBX 模型
+    const loader = new THREE.FBXLoader();
+    loader.load(`models/${fileName}.fbx`, function (object) {
+        
+        // 材质逻辑
+        let artifactMaterial;
+        if (fileName.includes("金")) {
+            artifactMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0xc5a017, map: currentTexture, metalness: 0.8, roughness: 0.3 
+            });
+        } else if (fileName.includes("玉") || fileName.includes("璋")) {
+            artifactMaterial = new THREE.MeshPhysicalMaterial({ 
+                color: 0xffffff, map: currentTexture, metalness: 0.0, roughness: 0.2, 
+                transmission: 0.5, ior: 1.6, side: THREE.DoubleSide 
+            });
+        } else {
+            artifactMaterial = new THREE.MeshStandardMaterial({ 
+                map: currentTexture, metalness: 0.2, roughness: 0.85 
+            });
+        }
+
+        object.traverse(function (child) {
+            if (child.isMesh) {
+                child.material = artifactMaterial;
+                child.castShadow = true;
+                child.receiveShadow = true;
+            }
+        });
+
+        // --- 核心逻辑：尺寸适配与位置补偿 ---
+        object.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(object);
+        const sizeVec = new THREE.Vector3();
+        box.getSize(sizeVec);
+        
+        // 计算缩放：以高度为基准，缩放到 170-180 单位
+        const modelHeight = sizeVec.y;
+        const modelWidth = sizeVec.x;
+        const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z);
+        
+        // 针对不同造型的文物微调比例
+        let scaleBase = 160; 
+        if (fileName === '青铜大立人像') scaleBase = 180; // 大立人可以再大一点
+        if (fileName === '黄金面具') scaleBase = 140;   // 面具横向宽，稍微收一点
+        
+        if (maxDim > 0) {
+            object.scale.setScalar(scaleBase / maxDim);
+        }
+        
+        // 居中逻辑
+        const centeredBox = new THREE.Box3().setFromObject(object);
+        const center = new THREE.Vector3();
+        centeredBox.getCenter(center);
+        
+        object.position.x = -center.x;
+        object.position.y = -center.y;
+        object.position.z = -center.z;
+
+        // --- 特殊偏移补偿 ---
+        if (fileName === '青铜大立人像') {
+            object.position.y += 30; // 针对大立人往上提，防止底座占满屏幕
+        } else if (fileName === '青铜神树') {
+            object.position.y += 20; // 神树稍微提一点
+        } else if (fileName === '黄金面具') {
+            object.position.y += 0;  // 面具保持中心即可
+        }
+
+        scene.add(object);
+
+        // 7. 渲染到页面
+        container.innerHTML = '';
+        container.appendChild(renderer.domElement);
+
+        // 动画循环
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update(); 
+            renderer.render(scene, camera);
+        }
+        animate();
+
+    }, (xhr) => {
+        // 加载进度日志
+        if (xhr.total > 0) {
+            console.log(`${fileName}: ${Math.round(xhr.loaded / xhr.total * 100)}%`);
+        }
+    }, function (error) {
+        console.error('模型加载失败:', error);
+        container.innerHTML = `
+            <div class="text-[10px] text-red-400 p-4 text-center border border-red-500/20 rounded-xl">
+                <i class="fas fa-exclamation-triangle mb-1"></i><br>
+                ${fileName} 加载异常
+            </div>
+        `;
+    });
+}
+        // ==================== 展厅 3D 模型错峰加载 ====================
+        let isGalleryLoaded = false;
+        function initGalleryModels() {
+            if (isGalleryLoaded) return; 
+            isGalleryLoaded = true;
+            
+            const galleryItems = [
+                { id: 'gallery-model-jade-zhang', file: '玉璋' },
+                { id: 'gallery-model-bronze-man', file: '青铜大立人像' },
+                { id: 'gallery-model-bronze-tree', file: '青铜神树' },
+                { id: 'gallery-model-gold-mask', file: '黄金面具' },
+                { id: 'gallery-model-bronze-head', file: '铜兽首冠人像' },
+                { id: 'gallery-model-bronze-mask', file: '青铜纵目面具' },
+                { id: 'gallery-model-bronze-bird', file: '青铜神鸟' },
+                { id: 'gallery-model-human-bird', file: '青铜人首鸟身像' }
+            ];
+
+            galleryItems.forEach((item, index) => {
+                setTimeout(() => {
+                    const el = document.getElementById(item.id);
+                    if (el) {
+                        initEditorMiniModel(item.id, item.file); 
+                    }
+                }, index * 300); 
+            });
+        }
+
+        // ==================== 页面导航 ====================
+        function showPage(pageId) {
+            document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
+            const targetPage = document.getElementById('page-' + pageId);
+            if (targetPage) targetPage.classList.add('active');
+            
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('active');
+                if (item.dataset.page === pageId) item.classList.add('active');
+            });
+            
+            currentPage = pageId;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            
+            if (pageId === 'artifacts') initScrollAnimations();
+            if (pageId === 'gallery') initGalleryModels();
+            if (pageId === 'home') initHomeModels();
+        }
+
+        function toggleMobileMenu() {
+            document.getElementById('mobileMenu').classList.toggle('hidden');
+        }
+
+        // ==================== 时间轴生成 ====================
+        function generateTimeline() {
+            const container = document.getElementById('timelineContainer');
+            if (!container) return;
+            
+            const sortedArtifacts = [...artifacts].sort((a, b) => a.yearNum - b.yearNum);
+            let html = '';
+            sortedArtifacts.forEach((artifact, index) => {
+                const isLeft = index % 2 === 0;
+                html += `
+                    <div class="timeline-item relative pl-12 md:pl-0 md:grid md:grid-cols-2 md:gap-8" data-type="${artifact.type}">
+                        ${isLeft ? `
+                            <div class="md:text-right md:pr-8">
+                                <div class="artifact-card glass rounded-2xl p-6 inline-block cursor-pointer" onclick="showArtifactDetail('${artifact.id}')">
+                                    <div class="flex md:justify-end items-center mb-3">
+                                        <span class="text-bronze-400 text-sm mr-2">${artifact.year}</span>
+                                        <span class="px-2 py-1 rounded-full text-xs ${getTypeColor(artifact.type)}">${getTypeName(artifact.type)}</span>
+                                    </div>
+                                    <h3 class="text-xl font-bold mb-2">${artifact.name}</h3>
+                                    <p class="text-bronze-300 text-sm line-clamp-2">${artifact.description.substring(0, 60)}...</p>
+                                    <div class="mt-3 flex items-center text-bronze-400 text-sm">
+                                        <i class="fas fa-map-marker-alt mr-1"></i>
+                                        <span>${artifact.discovery}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="hidden md:block"></div>
+                        ` : `
+                            <div class="hidden md:block"></div>
+                            <div class="md:pl-8">
+                                <div class="artifact-card glass rounded-2xl p-6 inline-block cursor-pointer" onclick="showArtifactDetail('${artifact.id}')">
+                                    <div class="flex items-center mb-3">
+                                        <span class="text-bronze-400 text-sm mr-2">${artifact.year}</span>
+                                        <span class="px-2 py-1 rounded-full text-xs ${getTypeColor(artifact.type)}">${getTypeName(artifact.type)}</span>
+                                    </div>
+                                    <h3 class="text-xl font-bold mb-2">${artifact.name}</h3>
+                                    <p class="text-bronze-300 text-sm line-clamp-2">${artifact.description.substring(0, 60)}...</p>
+                                    <div class="mt-3 flex items-center text-bronze-400 text-sm">
+                                        <i class="fas fa-map-marker-alt mr-1"></i>
+                                        <span>${artifact.discovery}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        `}
+                        <div class="absolute left-2 md:left-1/2 md:-translate-x-1/2 w-4 h-4 rounded-full border-4 border-bronze-900" style="background-color: ${artifact.svgColor || '#d4a857'}"></div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function getTypeColor(type) {
+            const colors = { bronze: 'bg-bronze-500/30 text-bronze-300', gold: 'bg-gold-500/30 text-gold-300', jade: 'bg-jade-500/30 text-jade-300', ivory: 'bg-white/20 text-white' };
+            return colors[type] || colors.bronze;
+        }
+
+        function getTypeName(type) {
+            const names = { bronze: '青铜器', gold: '金器', jade: '玉器', ivory: '象牙器' };
+            return names[type] || '其他';
+        }
+
+        function filterArtifacts() {
+            const filter = document.getElementById('artifactFilter').value;
+            document.querySelectorAll('.timeline-item').forEach(item => {
+                item.style.display = (filter === 'all' || item.dataset.type === filter) ? '' : 'none';
+            });
+        }
+
+        function searchArtifacts() {
+            const query = document.getElementById('artifactSearch').value.toLowerCase();
+            document.querySelectorAll('.timeline-item').forEach((item, index) => {
+                const artifact = artifacts[index];
+                item.style.display = (artifact.name.toLowerCase().includes(query) || artifact.description.toLowerCase().includes(query)) ? '' : 'none';
+            });
+        }
+
+        function initScrollAnimations() {
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) entry.target.classList.add('visible');
+                });
+            }, { threshold: 0.1 });
+            document.querySelectorAll('.timeline-item').forEach(item => observer.observe(item));
+        }
+
+        // ==================== 场景编辑器 ====================
+        function setEditorTool(tool) {
+            editorTool = tool;
+            document.querySelectorAll('.editor-tool').forEach(btn => btn.classList.remove('active', 'bg-white/20'));
+            event.target.closest('.editor-tool').classList.add('active', 'bg-white/20');
+            showToast('已选择工具');
+        }
+
+        function addObjectToScene(objectType) {
+            const container = document.getElementById('sceneObjects');
+            const id = Date.now();
+            
+            const fbxFileMap = { 'jade-zhang': '玉璋', 'bronze-man': '青铜大立人像', 'bronze-tree': '青铜神树', 'gold-mask': '黄金面具', 'bronze-head': '铜兽首冠人像', 'bronze-mask': '青铜纵目面具', 'bronze-bird': '青铜神鸟', 'human-bird': '青铜人首鸟身像' };
+            const objNames = { 'jade-zhang': '玉璋', 'bronze-man': '大立人像', 'bronze-tree': '青铜神树', 'gold-mask': '黄金面具', 'bronze-head': '铜兽首冠', 'bronze-mask': '纵目面具', 'bronze-bird': '青铜神鸟', 'human-bird': '人首鸟身' };
+
+            const fileName = fbxFileMap[objectType] || '青铜大立人像';
+            const displayName = objNames[objectType] || '未知文物';
+
+            const obj = { id: id, type: objectType, name: displayName, fileName: fileName, x: Math.random() * 400 + 200, y: Math.random() * 200 + 100, rotation: 0, scale: 100 };
+            sceneObjects.push(obj);
+            
+            const element = document.createElement('div');
+            element.className = 'artifact-obj absolute cursor-pointer transition-all border-2 border-transparent hover:border-bronze-400 group';
+            element.id = 'obj-' + id;
+            element.style.left = obj.x + 'px';
+            element.style.top = obj.y + 'px';
+            element.style.width = '120px'; 
+            element.style.height = '120px';
+            
+            element.innerHTML = `
+                <div id="obj-renderer-${id}" class="w-full h-full rounded-xl overflow-hidden relative pointer-events-none bg-black/30 backdrop-blur-sm"></div>
+                <div class="absolute -bottom-6 left-1/2 transform -translate-x-1/2 text-xs text-white bg-black/60 px-2 py-1 rounded shadow whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">${displayName}</div>
+            `;
+            
+            element.onclick = () => selectObject(id);
+            element.onmousedown = (e) => startDrag(e, id);
+            
+            container.appendChild(element);
+            updateObjectList();
+            showToast('已添加：' + displayName);
+
+            setTimeout(() => { initEditorMiniModel(`obj-renderer-${id}`, fileName); }, 50);
+        }
+
+        function selectObject(id) {
+            selectedObjectIndex = sceneObjects.findIndex(obj => obj.id === id);
+            document.querySelectorAll('#sceneObjects > div').forEach(el => el.classList.remove('ring-2', 'ring-bronze-400'));
+            
+            if (selectedObjectIndex >= 0) {
+                document.getElementById('obj-' + id).classList.add('ring-2', 'ring-bronze-400');
+                const obj = sceneObjects[selectedObjectIndex];
+                document.getElementById('posX').value = obj.x;
+                document.getElementById('posY').value = obj.y;
+                document.getElementById('rotation').value = obj.rotation;
+                document.getElementById('scale').value = obj.scale;
+                updatePropertyDisplays();
+            }
+        }
+
+        let isDragging = false;
+        let dragId = null;
+        let dragOffset = { x: 0, y: 0 };
+
+        function startDrag(e, id) {
+            if (editorTool !== 'move' && editorTool !== 'select') return;
+            isDragging = true; dragId = id;
+            const obj = sceneObjects.find(o => o.id === id);
+            dragOffset = { x: e.clientX - obj.x, y: e.clientY - obj.y };
+            selectObject(id);
+        }
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isDragging || dragId === null) return;
+            const obj = sceneObjects.find(o => o.id === dragId);
+            if (obj) {
+                obj.x = e.clientX - dragOffset.x;
+                obj.y = e.clientY - dragOffset.y;
+                const element = document.getElementById('obj-' + dragId);
+                if (element) { element.style.left = obj.x + 'px'; element.style.top = obj.y + 'px'; }
+                document.getElementById('posX').value = obj.x;
+                document.getElementById('posY').value = obj.y;
+                updatePropertyDisplays();
+            }
+        });
+
+        document.addEventListener('mouseup', () => { isDragging = false; dragId = null; });
+
+        function updateSelectedObject() {
+            if (selectedObjectIndex < 0) return;
+            const obj = sceneObjects[selectedObjectIndex];
+            obj.x = parseInt(document.getElementById('posX').value);
+            obj.y = parseInt(document.getElementById('posY').value);
+            obj.rotation = parseInt(document.getElementById('rotation').value);
+            obj.scale = parseInt(document.getElementById('scale').value);
+            
+            const element = document.getElementById('obj-' + obj.id);
+            if (element) {
+                element.style.left = obj.x + 'px';
+                element.style.top = obj.y + 'px';
+                element.style.transform = `scale(${obj.scale / 100})`;
+            }
+
+            const model3D = window['model_obj-renderer-' + obj.id];
+            if (model3D) model3D.rotation.y = obj.rotation * (Math.PI / 180);
+            updatePropertyDisplays();
+        }
+
+        function updatePropertyDisplays() {
+            document.getElementById('posXValue').textContent = document.getElementById('posX').value;
+            document.getElementById('posYValue').textContent = document.getElementById('posY').value;
+            document.getElementById('rotationValue').textContent = document.getElementById('rotation').value + '°';
+            document.getElementById('scaleValue').textContent = document.getElementById('scale').value + '%';
+        }
+
+        function updateObjectList() {
+            const list = document.getElementById('objectList');
+            if (sceneObjects.length === 0) {
+                list.innerHTML = '<div class="text-center text-bronze-500 text-sm py-4">暂无对象</div>';
+                return;
+            }
+            list.innerHTML = sceneObjects.map((obj, index) => `
+                <div class="flex items-center justify-between p-2 rounded-lg hover:bg-white/10 cursor-pointer ${selectedObjectIndex === index ? 'bg-white/10' : ''}" onclick="selectObject(${obj.id})">
+                    <span class="text-sm">${obj.name}</span>
+                    <button onclick="event.stopPropagation(); deleteObject(${obj.id})" class="text-red-400 hover:text-red-300"><i class="fas fa-trash text-xs"></i></button>
+                </div>
+            `).join('');
+        }
+
+        function deleteObject(id) {
+            const index = sceneObjects.findIndex(obj => obj.id === id);
+            if (index >= 0) {
+                sceneObjects.splice(index, 1);
+                const element = document.getElementById('obj-' + id);
+                if (element) element.remove();
+                if (selectedObjectIndex === index) selectedObjectIndex = -1;
+                updateObjectList();
+                showToast('已删除对象');
+            }
+        }
+
+        function resetEditor() { sceneObjects = []; selectedObjectIndex = -1; document.getElementById('sceneObjects').innerHTML = ''; updateObjectList(); showToast('已重置'); }
+        function saveScene() { localStorage.setItem('sanxingdui-scene', JSON.stringify(sceneObjects)); showToast('场景已保存'); }
+        function updateSceneLighting() { document.getElementById('editorCanvas').style.filter = `brightness(${document.getElementById('ambientLight').value / 50})`; }
+        function setBgColor(color) { document.getElementById('editorCanvas').style.backgroundColor = color; }
+
+        // ==================== 展厅与其它功能 ====================
+        function selectGallery(num) {
+            document.querySelectorAll('.gallery-tab').forEach(tab => tab.classList.remove('active', 'bg-white/20'));
+            event.target.closest('.gallery-tab').classList.add('active', 'bg-white/20');
+            showToast('已切换展厅');
+            
+            const cards = document.querySelectorAll('#galleryView .artifact-card');
+            cards.forEach(card => {
+                const artifactId = card.getAttribute('onclick');
+                if (num === 1) card.style.display = (artifactId.includes('bronze') || artifactId.includes('human-bird')) ? 'flex' : 'none';
+                else if (num === 2) card.style.display = artifactId.includes('gold') ? 'flex' : 'none';
+                else if (num === 3) card.style.display = artifactId.includes('jade') ? 'flex' : 'none';
+                else card.style.display = 'flex';
+            });
+        }
+
+        function startRestore() { showToast('正在修复文物...'); setTimeout(() => showToast('修复完成！'), 2000); }
+        function startExperience(type) { showToast('启动' + type.toUpperCase() + '体验...'); }
+        function playGame(type) {
+            if (type === 'quiz') { document.getElementById('quizGame').classList.remove('hidden'); currentQuestionIndex = 0; quizScore = 0; loadQuestion(); } 
+            else showToast('功能开发中...');
+        }
+
+        function loadQuestion() {
+            const q = quizQuestions[currentQuestionIndex];
+            document.getElementById('currentQuestion').textContent = currentQuestionIndex + 1;
+            document.getElementById('quizScore').textContent = quizScore;
+            document.getElementById('quizProgress').style.width = ((currentQuestionIndex + 1) / quizQuestions.length * 100) + '%';
+            document.getElementById('questionText').textContent = q.question;
+            document.getElementById('answerOptions').innerHTML = q.options.map((opt, i) => `
+                <button onclick="selectAnswer(${i})" class="w-full text-left p-4 glass rounded-xl hover:bg-white/20 transition-all">${String.fromCharCode(65 + i)}. ${opt}</button>
+            `).join('');
+        }
+
+        function selectAnswer(index) {
+            const q = quizQuestions[currentQuestionIndex];
+            document.getElementById('answerOptions').querySelectorAll('button').forEach((btn, i) => {
+                if (i === q.correct) btn.classList.add('bg-green-500/30', 'border-green-500');
+                else if (i === index && index !== q.correct) btn.classList.add('bg-red-500/30', 'border-red-500');
+                btn.disabled = true;
+            });
+            if (index === q.correct) { quizScore += 20; document.getElementById('quizScore').textContent = quizScore; }
+            
+            setTimeout(() => {
+                currentQuestionIndex++;
+                if (currentQuestionIndex < quizQuestions.length) loadQuestion();
+                else {
+                    document.getElementById('questionArea').innerHTML = `
+                        <div class="text-center py-8"><div class="text-6xl mb-4">🎉</div><h4 class="text-2xl font-bold mb-2">答题完成！</h4>
+                        <p class="text-xl text-bronze-300 mb-4">得分：${quizScore}分</p><button onclick="closeQuiz()" class="px-8 py-3 bg-gradient-to-r from-bronze-500 to-gold-500 rounded-xl">返回</button></div>`;
+                }
+            }, 1500);
+        }
+        function closeQuiz() { document.getElementById('quizGame').classList.add('hidden'); }
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').textContent = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 2000);
+        }
+
+        // ==================== 文物详情展示 3D 大模型 ====================
+        function showArtifactDetail(artifactId) {
+            const artifact = artifacts.find(a => a.id === artifactId);
+            if (!artifact) return;
+            
+            document.getElementById('artifactDetailContent').innerHTML = `
+                <div class="glass rounded-2xl p-8 relative">
+                    <div id="model-3d-container" class="aspect-square bg-gradient-to-br from-bronze-800 to-bronze-900 rounded-xl overflow-hidden mb-6 shadow-inner"></div>
+                    <div class="flex space-x-2">
+                        <button class="flex-1 py-2 glass rounded-xl text-xs"><i class="fas fa-arrows-alt mr-1"></i>左键旋转</button>
+                        <button class="flex-1 py-2 glass rounded-xl text-xs"><i class="fas fa-search-plus mr-1"></i>滚轮缩放</button>
+                    </div>
+                </div>
+                <div class="glass rounded-2xl p-8">
+                    <div class="flex items-center justify-between mb-4"><h2 class="text-3xl font-bold title-font">${artifact.name}</h2>
+                    <span class="px-3 py-1 rounded-full text-sm ${getTypeColor(artifact.type)}">${getTypeName(artifact.type)}</span></div>
+                    <div class="grid grid-cols-2 gap-4 mb-6">
+                        <div class="glass rounded-xl p-4 text-center"><div class="text-bronze-400 text-sm">年代</div><div class="font-bold">${artifact.era}</div></div>
+                        <div class="glass rounded-xl p-4 text-center"><div class="text-bronze-400 text-sm">材质</div><div class="font-bold">${artifact.material}</div></div>
+                    </div>
+                    <div class="mb-6"><h3 class="font-bold mb-2 flex items-center text-bronze-400"><i class="fas fa-info-circle mr-2"></i>文物简介</h3>
+                    <p class="text-bronze-300 text-sm leading-relaxed max-h-40 overflow-y-auto scrollbar-hide">${artifact.description}</p></div>
+                    <button onclick="addObjectToScene('${artifact.id}')" class="w-full py-3 bg-gradient-to-r from-bronze-500 to-gold-500 rounded-xl hover:shadow-lg transition-all font-bold">
+                        <i class="fas fa-plus mr-2"></i>添加至场景编辑
+                    </button>
+                </div>
+            `;
+            
+            showPage('artifact-detail');
+            setTimeout(() => initReal3DModel(artifact.name), 100);
+        }
+
+        // 大模型渲染器
+        function initReal3DModel(fileName) {
+            const container = document.getElementById('model-3d-container');
+            if (!container) return;
+            container.innerHTML = '';
+
+            const width = container.clientWidth, height = container.clientHeight;
+            const scene = new THREE.Scene();
+            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            container.appendChild(renderer.domElement);
+
+            const camera = new THREE.PerspectiveCamera(45, width / height, 1, 2000);
+            camera.position.set(0, 80, 450);
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.5)); 
+            const keyLight = new THREE.SpotLight(0xfff0dd, 1.8); keyLight.position.set(200, 400, 200); scene.add(keyLight);
+            const fillLight = new THREE.DirectionalLight(0xa5c4e0, 0.8); fillLight.position.set(-300, 100, 100); scene.add(fillLight);
+
+            const controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true; controls.autoRotate = true;
+
+            const textureLoader = new THREE.TextureLoader();
+            const textureMap = { '玉璋': '01.png', '青铜大立人像': '02.jpg', '青铜神树': '03.jpg', '黄金面具': '04.jpg', '铜兽首冠人像': '05.jpg', '青铜纵目面具': '06.png', '青铜神鸟': '08.png', '青铜人首鸟身像': '07.jpg' };
+            const modelTexture = textureLoader.load(`models/${textureMap[fileName] || '01.png'}`);
+            modelTexture.encoding = THREE.sRGBEncoding;
+
+            const loader = new THREE.FBXLoader();
+            loader.load(`models/${fileName}.fbx`, function (object) {
+                let mat;
+                if (fileName.includes("金")) mat = new THREE.MeshStandardMaterial({ map: modelTexture, metalness: 0.8, roughness: 0.3 });
+                else if (fileName.includes("玉")) mat = new THREE.MeshPhysicalMaterial({ map: modelTexture, metalness: 0.05, roughness: 0.2, transmission: 0.3, thickness: 1.5, ior: 1.6, side: THREE.DoubleSide });
+                else mat = new THREE.MeshStandardMaterial({ map: modelTexture, metalness: 0.15, roughness: 0.85 });
+
+                object.traverse(child => { if (child.isMesh) child.material = mat; });
+
+                const size = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3()).length();
+                if (size > 0) object.scale.setScalar(280 / size); 
+                const center = new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3());
+                object.position.sub(center);
+                scene.add(object);
+
+            }, undefined, function (error) { container.innerHTML = `<div class="text-red-400 p-8 text-center">模型加载失败</div>`; });
+
+            function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene, camera); }
+            animate();
+        }
+
+        // 小模型渲染器 (用于编辑器、展厅)
+        function initEditorMiniModel(containerId, fileName) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+
+            container.style.minHeight = '120px'; // 防止高度坍塌
+            container.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center text-bronze-400 text-xs"><i class="fas fa-spinner fa-spin text-xl mb-1"></i></div>`;
+
+            const width = container.clientWidth || 120, height = container.clientHeight || 120;
+            const scene = new THREE.Scene();
+            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); // 【重要】这里加回了单帧渲染保护
+            renderer.setSize(width, height);
+            renderer.outputEncoding = THREE.sRGBEncoding;
+
+            const camera = new THREE.PerspectiveCamera(45, width / height, 1, 1000);
+            camera.position.set(0, 50, 250); 
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.7)); 
+            const mainLight = new THREE.DirectionalLight(0xffeedd, 1.2); mainLight.position.set(100, 200, 100); scene.add(mainLight);
+
+            const textureLoader = new THREE.TextureLoader();
+            const textureMap = { '玉璋': '01.png', '青铜大立人像': '02.jpg', '青铜神树': '03.jpg', '黄金面具': '04.jpg', '铜兽首冠人像': '05.jpg', '青铜纵目面具': '06.png', '青铜人首鸟身像': '07.jpg', '青铜神鸟': '08.png' };
+            const currentTexture = textureLoader.load(`models/${textureMap[fileName] || '01.png'}`);
+            currentTexture.encoding = THREE.sRGBEncoding;
+
+            const loader = new THREE.FBXLoader();
+            loader.load(`models/${fileName}.fbx`, function (object) {
+                let mat;
+                if (fileName.includes("金")) mat = new THREE.MeshStandardMaterial({ map: currentTexture, metalness: 0.8, roughness: 0.4 });
+                else if (fileName.includes("玉")) mat = new THREE.MeshPhysicalMaterial({ map: currentTexture, metalness: 0.0, roughness: 0.25, transmission: 0.5, ior: 1.6, side: THREE.DoubleSide });
+                else mat = new THREE.MeshStandardMaterial({ map: currentTexture, metalness: 0.15, roughness: 0.85 });
+
+                object.traverse(child => { if (child.isMesh) child.material = mat; });
+
+                object.updateMatrixWorld(true);
+                const size = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3()).length();
+                if (size > 0) object.scale.setScalar(120 / size); 
+                const center = new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3());
+                object.position.sub(center);
+
+                scene.add(object);
+
+                // 单帧渲染转图片，防止浏览器卡死
+                renderer.render(scene, camera);
+                const dataUrl = renderer.domElement.toDataURL("image/png");
+                container.innerHTML = '';
+                container.style.backgroundImage = `url(${dataUrl})`;
+                container.style.backgroundSize = 'contain';
+                container.style.backgroundPosition = 'center';
+                container.style.backgroundRepeat = 'no-repeat';
+                renderer.forceContextLoss();
+                renderer.dispose();
+                
+                // 将模型对象存下，但它不再进行实时WebGL渲染，而是靠CSS变换缩放
+                window['model_' + containerId] = object;
+            });
+        }
+
+        // ==================== 文化研究详情弹窗逻辑 ====================
+        const researchData = {
+            1: {
+                title: "青铜文明研究", icon: "fa-book", color: "text-bronze-400",
+                content: `
+                    <div class="w-full h-48 bg-gradient-to-br from-bronze-900 to-black rounded-xl mb-6 flex items-center justify-center">
+                        <svg class="w-20 h-20 text-bronze-500/50" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+                    </div>
+                    <p class="text-bronze-200 leading-relaxed mb-4 text-lg">本研究致力于深度解析三星堆青铜器的铸造工艺、合金成分及其所承载的深厚文化内涵。</p>
+                    <div class="glass rounded-xl p-6 mb-4"><h4 class="font-bold text-white mb-3 text-lg flex items-center"><i class="fas fa-search text-bronze-400 mr-2"></i>核心研究方向：</h4>
+                    <ul class="list-disc pl-5 text-bronze-300 space-y-2"><li>青铜礼器（如大立人、神树）的范铸法复原与模拟实验。</li><li>铜、锡、铅等金属微量元素来源同位素分析。</li><li>表面纹饰（云雷纹、兽面纹）图像学释读。</li></ul></div>
+                    <p class="text-bronze-400 leading-relaxed">此外，结合近年的出土成果，我们正逐步构建古蜀青铜文明与中原商周文明之间的交流网络模型，证明中华文明的多元一体属性。</p>`
+            },
+            2: {
+                title: "古蜀文明起源", icon: "fa-globe-asia", color: "text-jade-400",
+                content: `<div class="w-full h-48 bg-gradient-to-br from-jade-900 to-black rounded-xl mb-6 flex items-center justify-center"><i class="fas fa-map-marked-alt text-6xl text-jade-500/50"></i></div>
+                    <p class="text-jade-200 leading-relaxed mb-4 text-lg">通过考古地层学、古DNA分析及环境考古等多学科交叉，探寻古蜀文明的起源路径。</p>
+                    <div class="glass rounded-xl p-6 mb-4"><h4 class="font-bold text-white mb-3 text-lg flex items-center"><i class="fas fa-flag text-jade-400 mr-2"></i>阶段成果：</h4>
+                    <ul class="list-disc pl-5 text-jade-300 space-y-2"><li>确认宝墩文化与三星堆文化的血缘继承关系。</li><li>复原三千年前成都平原植被面貌。</li><li>梳理古蜀先民向金沙遗址的迁徙路径。</li></ul></div>`
+            },
+            3: {
+                title: "祭祀文化研究", icon: "fa-pray", color: "text-gold-400",
+                content: `<div class="w-full h-48 bg-gradient-to-br from-gold-900 to-black rounded-xl mb-6 flex items-center justify-center"><i class="fas fa-fire text-6xl text-gold-500/50"></i></div>
+                    <p class="text-gold-200 leading-relaxed mb-4 text-lg">三星堆遗址最引人注目的莫过于其形制奇特、规模宏大的八个祭祀坑。</p>
+                    <div class="glass rounded-xl p-6 mb-4"><h4 class="font-bold text-white mb-3 text-lg flex items-center"><i class="fas fa-star text-gold-400 mr-2"></i>关键解密：</h4>
+                    <ul class="list-disc pl-5 text-gold-300 space-y-2"><li>还原象牙、玉器及青铜器被焚烧填埋的仪式过程。</li><li>探讨青铜神树在沟通天地人神中的媒介作用。</li><li>比对历次发掘的8个坑位序列与功能差异。</li></ul></div>`
+            }
+        };
+
+        function openResearchDetail(id) {
+            const data = researchData[id];
+            if (!data) return;
+            document.getElementById('researchModalTitle').innerHTML = `<i class="fas ${data.icon} ${data.color} mr-3"></i><span>${data.title}</span>`;
+            document.getElementById('researchModalContent').innerHTML = data.content;
+            
+            const modal = document.getElementById('researchModal'), modalBody = document.getElementById('researchModalBody');
+            modal.classList.remove('hidden'); void modal.offsetWidth; 
+            modal.classList.remove('opacity-0'); modalBody.classList.remove('scale-95'); modalBody.classList.add('scale-100');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeResearchDetail() {
+            const modal = document.getElementById('researchModal'), modalBody = document.getElementById('researchModalBody');
+            modal.classList.add('opacity-0'); modalBody.classList.remove('scale-100'); modalBody.classList.add('scale-95');
+            setTimeout(() => { modal.classList.add('hidden'); document.body.style.overflow = 'auto'; }, 300);
+        }
+    </script>
+</body>
+</html>
